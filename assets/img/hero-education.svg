@@ -1,0 +1,78 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" role="img" aria-labelledby="t d">
+<title id="t">Suasana Pendidikan Indonesia</title>
+<desc id="d">Ilustrasi ruang kelas dengan guru dan murid sedang belajar.</desc>
+
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+    <stop stop-color="#dce9ef"/>
+    <stop offset="1" stop-color="#b8cbd6"/>
+  </linearGradient>
+  <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+    <stop stop-color="#fff4d9"/>
+    <stop offset="1" stop-color="#e7f0ec"/>
+  </linearGradient>
+  <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#17324b" flood-opacity=".14"/>
+  </filter>
+</defs>
+
+<rect width="1200" height="800" fill="url(#bg)"/>
+<rect x="55" y="50" width="1090" height="700" rx="22" fill="#f5f4ee" filter="url(#shadow)"/>
+<rect x="90" y="86" width="1020" height="465" rx="12" fill="url(#sun)"/>
+
+<!-- Jendela kelas -->
+<rect x="125" y="118" width="390" height="290" rx="8" fill="#b9d3df"/>
+<path d="M320 118v290M125 263h390" stroke="#f8fbf8" stroke-width="16"/>
+<path d="M125 408h390" stroke="#9ab7c5" stroke-width="8"/>
+
+<!-- Papan tulis -->
+<rect x="570" y="122" width="490" height="265" rx="8" fill="#17466c"/>
+<rect x="602" y="151" width="426" height="207" rx="4" fill="#20577f"/>
+<text x="635" y="210" fill="#fff" font-family="Arial" font-size="25" font-weight="700" letter-spacing="4">BELAJAR HARI INI</text>
+<text x="635" y="264" fill="#f6b05d" font-family="Georgia" font-size="42" font-weight="700">Membangun</text>
+<text x="635" y="312" fill="#fff" font-family="Georgia" font-size="42" font-weight="700">masa depan</text>
+
+<!-- Lantai kelas -->
+<path d="M90 551h1020v145H90z" fill="#d9e2df"/>
+<path d="M90 610h1020" stroke="#c0ceca" stroke-width="4"/>
+
+<!-- Guru -->
+<g transform="translate(760 385)">
+  <path d="M-82 153q-5-115 80-120 84 5 85 120v70H-82z" fill="#ed8b3b"/>
+  <path d="M-54 50q50 40 105 0l-13 105h-80z" fill="#fff"/>
+  <circle cy="0" r="52" fill="#b97855"/>
+  <path d="M-53-8q2-55 54-58 52 3 57 57-22-19-43-21-35 16-68 22" fill="#202e3c"/>
+  <path d="M-20 13q20 14 40 0" fill="none" stroke="#784b3c" stroke-width="4" stroke-linecap="round"/>
+  <path d="M-87 95l-54 72M84 96l48 53" stroke="#b97855" stroke-width="19" stroke-linecap="round"/>
+</g>
+
+<!-- Murid pertama -->
+<g transform="translate(300 500)">
+  <path d="M-105 100q0-95 92-100 92 5 92 100v92h-184z" fill="#17466c"/>
+  <circle cx="-13" cy="-15" r="47" fill="#a96c4e"/>
+  <path d="M-59-22q5-52 49-51 44 2 57 47-48-17-106 4" fill="#202e3c"/>
+  <path d="M-31 0q18 13 36 0" fill="none" stroke="#714737" stroke-width="4" stroke-linecap="round"/>
+</g>
+
+<!-- Murid kedua -->
+<g transform="translate(520 520)">
+  <path d="M-88 83q5-80 84-84 82 4 88 84v85H-88z" fill="#f0a04c"/>
+  <circle cx="-3" cy="-20" r="43" fill="#8f5d45"/>
+  <path d="M-46-24q8-48 48-49 43 4 48 46-43-15-96 3" fill="#202e3c"/>
+</g>
+
+<!-- Murid ketiga -->
+<g transform="translate(980 520)">
+  <path d="M-90 90q4-86 86-90 82 4 88 90v80H-90z" fill="#245a76"/>
+  <circle cx="-4" cy="-15" r="43" fill="#b97855"/>
+  <path d="M-47-24q8-48 47-48 43 4 48 46-42-14-95 2" fill="#202e3c"/>
+</g>
+
+<!-- Identitas -->
+<g transform="translate(600 695)">
+  <rect x="-130" y="-22" width="260" height="42" rx="21" fill="#123b65"/>
+  <text x="0" y="6" text-anchor="middle" fill="#fff" font-family="Arial" font-size="15" font-weight="700" letter-spacing="3">RUANG PENDIDIKAN INDONESIA</text>
+</g>
+
+</svg>
