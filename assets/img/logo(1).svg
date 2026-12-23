@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 120" role="img" aria-labelledby="title desc">
+  <title id="title">RUANG OPINI</title>
+  <desc id="desc">Logo RUANG OPINI, Suara Pendidikan Indonesia</desc>
+  <defs>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#174b78"/>
+      <stop offset="1" stop-color="#0b2744"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(8 8)">
+    <circle cx="52" cy="52" r="48" fill="url(#navy)"/>
+    <circle cx="52" cy="52" r="36" fill="none" stroke="#fff" stroke-width="2.5" opacity=".85"/>
+    <path d="M17 52h70M52 16c-11 10-17 22-17 36s6 26 17 36M52 16c11 10 17 22 17 36s-6 26-17 36" fill="none" stroke="#fff" stroke-width="2.2" opacity=".8"/>
+    <path d="M25 57c10-5 19-5 27 1v21c-8-6-17-7-27-2z" fill="#fff"/>
+    <path d="M79 57c-10-5-19-5-27 1v21c8-6 17-7 27-2z" fill="#fff"/>
+    <path d="M52 58v22" stroke="#ed8a2b" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M73 24l7 7-7 7" fill="none" stroke="#ed8a2b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="120" y="59" fill="#123b65" font-size="42" font-weight="800" letter-spacing="1.2">RUANG OPINI</text>
+    <rect x="122" y="72" width="38" height="4" rx="2" fill="#ed8a2b"/>
+    <text x="171" y="82" fill="#667789" font-size="16" font-weight="700" letter-spacing="2.2">SUARA PENDIDIKAN INDONESIA</text>
+  </g>
+</svg>
