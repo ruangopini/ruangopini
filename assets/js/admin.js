@@ -328,7 +328,9 @@
 
   $('#aiTaskForm').addEventListener('submit',async e=>{
     e.preventDefault();
-    const f=new FormData(e.currentTarget),msg=$('#aiTaskMessage'),btn=$('#runAiButton');
+    // Simpan referensi form sebelum proses async; e.currentTarget menjadi null setelah await.
+    const form=e.currentTarget;
+    const f=new FormData(form),msg=$('#aiTaskMessage'),btn=$('#runAiButton');
     if(state.profile?.role!=='super_admin'){
       setMessage(msg,'Hanya Super Admin yang dapat menjalankan tugas melalui Edge Function ai-worker.','error');return;
     }
@@ -357,8 +359,8 @@
 
       setMessage(msg,`${data.message||'Draf AI berhasil dibuat.'} Status: ${data.status||'review'}. Hasil tersimpan di riwayat untuk pemeriksaan editor.`,'success');
       await audit('ai_task_requested','ai_run',data.run_id||null,{staff_code:staffCode,topic,status:data.status||'review'});
-      e.currentTarget.elements.topic.value='';
-      e.currentTarget.elements.source_urls.value='';
+      form.elements.topic.value='';
+      form.elements.source_urls.value='';
       await loadAI();
       await loadOverview();
     }catch(err){
