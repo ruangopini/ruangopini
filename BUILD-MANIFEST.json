@@ -1,0 +1,22 @@
+{
+  "project": "RUANG OPINI — Suara Pendidikan Indonesia",
+  "version": "1.0.0-foundation",
+  "file_count": 33,
+  "pages": [
+    "kirim-berita.html",
+    "iklan.html",
+    "404.html",
+    "admin.html",
+    "index.html",
+    "tentang.html",
+    "berita.html",
+    "artikel.html",
+    "halaman.html"
+  ],
+  "notes": [
+    "Includes public frontend, Master Admin, Supabase schema, eight AI staff records and secure AI draft Edge Function.",
+    "AI output is always stored as review; no automatic publication path is provided.",
+    "RSS crawling, independent web research, public comments, CAPTCHA, notifications and automated retention are not active in this foundation package.",
+    "Supabase project URL, anon/publishable key and AI provider secrets must be configured by the repository owner."
+  ]
+}

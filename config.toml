@@ -1,0 +1,4 @@
+project_id = "ruang-opini"
+
+[functions.ai-worker]
+verify_jwt = true

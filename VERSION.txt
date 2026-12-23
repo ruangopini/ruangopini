@@ -1,0 +1,3 @@
+RUANG OPINI Website Package
+Version: 1.0.0-foundation
+Build date: 2026-12-23
