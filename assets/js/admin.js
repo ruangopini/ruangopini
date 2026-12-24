@@ -1581,6 +1581,11 @@
         setMessage(message,'Satu tugas produksi berhasil dikirim. Periksa antrean review; artikel belum dipublikasikan.','success');
       }
       await audit('ai_news_scout_production_one','ai_news_scout',null,{candidate_url:candidate.url,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??null});
+
+      // Sinkronkan kuota dan ringkasan setelah produksi selesai.
+      // Fungsi loadAI membaca ulang ai_daily_counters dari Supabase.
+      await loadAI();
+      await loadOverview();
     }catch(error){
       setMessage(message,error.message||'Uji produksi gagal.','error');
       if(output){output.textContent=error.stack||error.message||String(error);output.hidden=false;}
@@ -1634,6 +1639,9 @@
       if(staff.error)throw staff.error;
       if(runs.error)throw runs.error;
       if(countResult.error)throw countResult.error;
+      if(counterResult.error){
+        console.error('Gagal membaca ai_daily_counters:',counterResult.error);
+      }
 
       state.staff=staff.data||[];
       state.aiRuns=runs.data||[];
