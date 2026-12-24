@@ -269,32 +269,34 @@
   }
   function renderAiRuns(rows){
     const canManage=state.profile?.role==='super_admin'||state.profile?.role==='editor';
-    const failedCount=rows.filter(r=>r.status==='failed').length;
-    $('#aiRunTable').innerHTML=`${state.profile?.role==='super_admin'&&failedCount?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteFailedAiRuns">Hapus semua riwayat gagal (${failedCount})</button></div>`:''}<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
+    const isSuperAdmin=state.profile?.role==='super_admin';
+    $('#aiRunTable').innerHTML=`${isSuperAdmin&&rows.length?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteAllAiRuns">Hapus semua riwayat yang tampil (${rows.length})</button></div>`:''}<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
       const summary=String(r.result_summary||'');
       const short=summary.length>260?summary.slice(0,260)+'…':summary;
       const parsed=parseAiDraft(r);
-      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${parsed&&canManage?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${r.status==='failed'&&state.profile?.role==='super_admin'?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
+      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${parsed&&canManage?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${isSuperAdmin?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
     }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table>`;
-    $('#deleteFailedAiRuns')?.addEventListener('click',deleteFailedAiRuns);
+    $('#deleteAllAiRuns')?.addEventListener('click',deleteAllAiRuns);
     $$('[data-delete-ai-run]').forEach(b=>b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiRun)));
     $$('[data-ai-to-article]').forEach(b=>b.addEventListener('click',()=>prepareArticleFromAi(b.dataset.aiToArticle)));
   }
   async function deleteAiRun(id){
     if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
-    if(!confirm('Hapus riwayat tugas AI yang gagal ini?'))return;
-    const {error}=await RO.client.from('ai_runs').delete().eq('id',id).eq('status','failed');
+    const run=state.aiRuns.find(r=>String(r.id)===String(id));
+    if(!run)return alertMsg('Riwayat tidak ditemukan. Muat ulang daftar.');
+    if(!confirm(`Hapus riwayat AI ini?\nStatus: ${run.status}\nTopik: ${run.topic}\n\nTindakan ini tidak dapat dibatalkan.`))return;
+    const {error}=await RO.client.from('ai_runs').delete().eq('id',id);
     if(error)return reportError(error);
-    await audit('ai_failed_run_deleted','ai_run',id,{});alertMsg('Riwayat AI gagal dihapus.');await loadAI();
+    await audit('ai_run_deleted','ai_run',id,{status:run.status});alertMsg('Riwayat AI berhasil dihapus.');await loadAI();
   }
-  async function deleteFailedAiRuns(){
+  async function deleteAllAiRuns(){
     if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
-    const ids=state.aiRuns.filter(r=>r.status==='failed').map(r=>r.id);
-    if(!ids.length)return alertMsg('Tidak ada riwayat gagal pada daftar ini.');
-    if(!confirm(`Hapus ${ids.length} riwayat AI gagal yang tampil? Draf Review tidak akan dihapus.`))return;
-    const {error}=await RO.client.from('ai_runs').delete().in('id',ids).eq('status','failed');
+    const ids=state.aiRuns.map(r=>r.id);
+    if(!ids.length)return alertMsg('Tidak ada riwayat AI yang tampil.');
+    if(!confirm(`Hapus ${ids.length} riwayat AI yang sedang tampil, termasuk status review dan berhasil?\n\nArtikel yang sudah tersimpan di tabel articles tidak ikut dihapus. Tindakan ini tidak dapat dibatalkan.`))return;
+    const {error}=await RO.client.from('ai_runs').delete().in('id',ids);
     if(error)return reportError(error);
-    await audit('ai_failed_runs_deleted','ai_run',null,{count:ids.length});alertMsg(`${ids.length} riwayat gagal dihapus.`);await loadAI();
+    await audit('ai_runs_deleted','ai_run',null,{count:ids.length});alertMsg(`${ids.length} riwayat AI berhasil dihapus.`);await loadAI();
   }
   async function prepareArticleFromAi(id){
     const run=state.aiRuns.find(x=>x.id===id);
