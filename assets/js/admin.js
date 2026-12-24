@@ -8,7 +8,7 @@
   const $=RO.$,$$=RO.$$;
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],
-    aiRuns:[],aiTodayCount:0,aiDailyMax:5
+    aiRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:2
   };
 
   const loginScreen=$('#loginScreen'),app=$('#adminApp'),alertBox=$('#adminAlert');
@@ -1393,7 +1393,7 @@
 
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
-    const max=Math.max(1,Math.min(5,Number(state.aiDailyMax)||5));
+    const max=Math.max(1,Math.min(2,Number(state.aiDailyMax)||2));
 
     $('#aiTodayCount').textContent=count;
 
@@ -1447,13 +1447,14 @@
           <h3 style="margin:0 0 6px">Uji RSS Scout</h3>
           <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Mode ini tidak menjalankan AI, tidak membuat riwayat tugas, dan tidak memakai kuota harian.</p>
         </div>
-        <button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button><button type="button" class="tiny-button" id="runScoutProductionOne">UJI PRODUKSI 1 ARTIKEL</button></div>
       </div>
       <p id="scoutDryTestMessage" class="form-message" role="status" aria-live="polite"></p>
       <pre id="scoutDryTestResult" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;padding:12px;border-radius:8px;background:var(--surface-muted,#f5f6f8);font-size:12px"></pre>
     `;
     grid.parentElement.insertBefore(panel,grid);
     panel.querySelector('#runScoutDryTest')?.addEventListener('click',runScoutDryTest);
+    panel.querySelector('#runScoutProductionOne')?.addEventListener('click',runScoutProductionOne);
   }
 
   async function runScoutDryTest(){
@@ -1523,6 +1524,54 @@
     }
   }
 
+  async function runScoutProductionOne(){
+    const button=$('#runScoutProductionOne');
+    const message=$('#scoutDryTestMessage');
+    const output=$('#scoutDryTestResult');
+    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
+      setMessage(message,'Produksi hanya tersedia untuk Super Admin aktif.','error');
+      return;
+    }
+    if(!button||button.disabled)return;
+    const approved=window.confirm('Jalankan produksi SATU artikel dari kandidat pendidikan dengan skor tertinggi? Proses ini memakai kuota AI harian dan hasilnya hanya masuk antrean review, tidak dipublikasikan otomatis.');
+    if(!approved)return;
+    button.disabled=true;button.textContent='Menjalankan 1 artikel…';
+    if(output){output.hidden=true;output.textContent='';}
+    setMessage(message,'Memeriksa ulang kandidat dan menjalankan satu tugas produksi…');
+    try{
+      const {data:sessionData,error:sessionError}=await RO.client.auth.getSession();
+      if(sessionError)throw sessionError;
+      const accessToken=sessionData.session?.access_token;
+      if(!accessToken)throw new Error('Sesi login tidak ditemukan. Silakan login kembali.');
+      const {data:scan,error:scanError}=await RO.client.functions.invoke('ai-news-scout',{
+        body:{dry_run:true},headers:{Authorization:`Bearer ${accessToken}`}
+      });
+      if(scanError)throw scanError;
+      if(!scan?.success||!Array.isArray(scan.preview)||!scan.preview.length)throw new Error('Tidak ada kandidat pendidikan yang lolos pemeriksaan ulang. Tidak ada kuota yang digunakan.');
+      const candidate=scan.preview[0];
+      if(!candidate?.url)throw new Error('URL kandidat teratas tidak tersedia.');
+      const {data,error}=await RO.client.functions.invoke('ai-news-scout',{
+        body:{production_one:true,candidate_url:candidate.url},
+        headers:{Authorization:`Bearer ${accessToken}`}
+      });
+      if(error){
+        let detail=error.message||'Edge Function gagal dipanggil.';
+        try{const response=error.context;if(response&&typeof response.json==='function'){const body=await response.json();detail=body.error||body.message||detail;}}catch(_){}
+        throw new Error(detail);
+      }
+      if(output){output.textContent=JSON.stringify({selected_candidate:candidate,production_result:data},null,2);output.hidden=false;}
+      if(!data||data.success!==true||Number(data.tasks_succeeded)!==1){
+        setMessage(message,data?.error||'Produksi tidak berhasil diselesaikan. Periksa hasil dan log sebelum mencoba ulang.','error');
+      }else{
+        setMessage(message,'Satu tugas produksi berhasil dikirim. Periksa antrean review; artikel belum dipublikasikan.','success');
+      }
+      await audit('ai_news_scout_production_one','ai_news_scout',null,{candidate_url:candidate.url,tasks_started:data?.tasks_started??0,tasks_succeeded:data?.tasks_succeeded??0,status:data?.status??null});
+    }catch(error){
+      setMessage(message,error.message||'Uji produksi gagal.','error');
+      if(output){output.textContent=error.stack||error.message||String(error);output.hidden=false;}
+    }finally{button.disabled=false;button.textContent='UJI PRODUKSI 1 ARTIKEL';}
+  }
+
   async function loadAI(){
     try{
       const [staff,runs,countResult,settings,counterResult]=await Promise.all([
@@ -1578,10 +1627,13 @@
         ?(countResult.count||0)
         :Number(counterResult.data?.reserved_count||0);
 
-      state.aiDailyMax=Math.max(
-        1,
-        Math.min(5,Number(settings.data?.ai_daily_max)||5)
-      );
+      if(settings.error)throw settings.error;
+
+      state.aiDailyTarget=Math.max(1,Math.min(2,Number(settings.data?.ai_daily_target)||1));
+      state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(2,Number(settings.data?.ai_daily_max)||2));
+
+      const quotaLabel=$('#aiQuotaLabel');
+      if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
 
       ensureScoutTestPanel();
 
@@ -2067,8 +2119,15 @@
     e.preventDefault();
 
     const f=new FormData(e.currentTarget);
-    const target=Math.max(1,Math.min(5,Number(f.get('ai_daily_target'))));
-    const max=Math.max(target,Math.min(5,Number(f.get('ai_daily_max'))));
+    const target=Number(f.get('ai_daily_target'));
+    const max=Number(f.get('ai_daily_max'));
+    const msg=$('#settingsMessage');
+
+    if(!Number.isInteger(target)||!Number.isInteger(max)||
+      target<1||max<1||target>2||max>2||target>max){
+      setMessage(msg,'Target dan batas maksimal harus berupa bilangan bulat 1–2. Target tidak boleh melebihi batas maksimal.','error');
+      return;
+    }
 
     const payload={
       site_name:f.get('site_name'),
@@ -2082,11 +2141,14 @@
     const {error}=await RO.client.from('site_settings')
       .update(payload).eq('id',1);
 
-    const msg=$('#settingsMessage');
-
     if(error){
       setMessage(msg,error.message,'error');
     }else{
+      state.aiDailyTarget=target;
+      state.aiDailyMax=max;
+      updateAiQuotaUi();
+      const quotaLabel=$('#aiQuotaLabel');
+      if(quotaLabel)quotaLabel.textContent=` / ${max} batas harian`;
       setMessage(msg,'Pengaturan berhasil disimpan.','success');
       await audit('site_settings_updated','site_settings','1',payload);
     }
