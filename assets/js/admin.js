@@ -286,7 +286,17 @@
     }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table></div>`;
     $('#deleteAllAiRuns')?.addEventListener('click',deleteAllAiRuns);
     $$('[data-delete-ai-run]').forEach(b=>b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiRun)));
-    $$('[data-ai-to-article]').forEach(b=>b.addEventListener('click',()=>prepareArticleFromAi(b.dataset.aiToArticle)));
+    const aiHost=$('#aiRunTable');
+    if(aiHost&&!aiHost.dataset.prepareArticleBound){
+      aiHost.dataset.prepareArticleBound='1';
+      aiHost.addEventListener('click',event=>{
+        const button=event.target.closest('[data-ai-to-article]');
+        if(!button)return;
+        event.preventDefault();
+        event.stopPropagation();
+        prepareArticleFromAi(button.getAttribute('data-ai-to-article'));
+      });
+    }
   }
   async function deleteAiRun(id){
     if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
@@ -307,28 +317,49 @@
     await audit('ai_runs_deleted','ai_run',null,{count:ids.length});alertMsg(`${ids.length} riwayat AI berhasil dihapus.`);await loadAI();
   }
   async function prepareArticleFromAi(id){
-    const run=state.aiRuns.find(x=>String(x.id)===String(id));
-    if(!run)return reportError(new Error('Riwayat AI tidak ditemukan. Muat ulang daftar.'));
-    if(String(run.status||'').trim().toLowerCase()!=='review')return reportError(new Error('Hanya hasil AI berstatus review yang dapat disiapkan menjadi artikel.'));
-    const raw=String(run.result_summary||'').trim();
-    if(!raw)return reportError(new Error('Hasil AI kosong. Tidak ada isi yang dapat dipindahkan.'));
-    const parsed=parseAiDraft(run);
-    const fallbackTitle=String(run.topic||'Draf berita dari AI').replace(/\s+/g,' ').trim().slice(0,240);
-    const title=parsed?.title||fallbackTitle;
-    const excerpt=parsed?.excerpt||'Draf hasil kerja Karyawan AI. Periksa fakta, kelengkapan informasi, dan sumber sebelum diterbitkan.';
-    const body=parsed?.body||raw;
-    articleForm.reset();
-    articleForm.elements.id.value='';
-    articleForm.dataset.originalStatus='draft';
-    if(articleForm.elements.title)articleForm.elements.title.value=title;
-    if(articleForm.elements.category)articleForm.elements.category.value='Pendidikan';
-    if(articleForm.elements.author_name)articleForm.elements.author_name.value='Redaksi RUANG OPINI';
-    if(articleForm.elements.excerpt)articleForm.elements.excerpt.value=excerpt;
-    if(articleForm.elements.body)articleForm.elements.body.value=body;
-    if(articleForm.elements.source_urls)articleForm.elements.source_urls.value=(run.source_urls||[]).join('\n');
-    $('#articleFormTitle').textContent='Periksa draf dari AI';
-    articleModal.hidden=false;
-    setMessage($('#articleFormMessage'),'Hasil AI dipindahkan ke formulir sebagai Draft. Jika isinya berupa laporan riset, susun ulang menjadi berita. Periksa fakta dan sumber sebelum menyimpan. Artikel belum tampil ke publik.','success');
+    try{
+      const run=state.aiRuns.find(x=>String(x.id)===String(id));
+      if(!run)throw new Error('Riwayat AI tidak ditemukan. Tekan Perbarui pada Aktivitas tim AI lalu coba lagi.');
+      if(String(run.status||'').trim().toLowerCase()!=='review')throw new Error('Hanya hasil AI berstatus Review yang dapat disiapkan menjadi artikel.');
+      if(!articleForm||!articleModal)throw new Error('Formulir artikel tidak ditemukan. Pastikan elemen #articleForm dan #articleEditor tersedia pada halaman admin.');
+      const raw=String(run.result_summary||'').trim();
+      if(!raw)throw new Error('Hasil AI kosong. Tidak ada isi yang dapat dipindahkan.');
+      const parsed=parseAiDraft(run);
+      const fallbackTitle=String(run.topic||'Draf berita dari AI').replace(/\s+/g,' ').trim().slice(0,240);
+      const title=parsed?.title||fallbackTitle;
+      const excerpt=parsed?.excerpt||'Draf hasil kerja Karyawan AI. Periksa fakta, kelengkapan informasi, dan sumber sebelum diterbitkan.';
+      const body=parsed?.body||raw;
+
+      articleForm.reset();
+      const idField=articleForm.elements.namedItem('id');
+      if(idField)idField.value='';
+      articleForm.dataset.originalStatus='draft';
+      const setField=(name,value)=>{
+        const field=articleForm.elements.namedItem(name);
+        if(field)field.value=value??'';
+      };
+      setField('title',title);
+      setField('category','Pendidikan');
+      setField('author_name','Redaksi RUANG OPINI');
+      setField('excerpt',excerpt);
+      setField('body',body);
+      setField('source_urls',Array.isArray(run.source_urls)?run.source_urls.join('\n'):String(run.source_urls||''));
+
+      const heading=$('#articleFormTitle');
+      if(heading)heading.textContent='Periksa draf dari AI';
+      articleModal.hidden=false;
+      articleModal.removeAttribute('hidden');
+      articleModal.style.display='';
+      const msg=$('#articleFormMessage');
+      if(msg)setMessage(msg,'Hasil AI sudah dipindahkan ke formulir sebagai Draft. Periksa fakta dan sumber, lalu simpan. Artikel belum tampil ke publik.','success');
+      articleModal.scrollIntoView({behavior:'smooth',block:'start'});
+      const titleInput=articleForm.elements.namedItem('title');
+      if(titleInput)titleInput.focus({preventScroll:true});
+    }catch(error){
+      reportError(error);
+      const msg=$('#aiTaskMessage');
+      if(msg)setMessage(msg,error.message||'Gagal menyiapkan artikel dari hasil AI.','error');
+    }
   }
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
