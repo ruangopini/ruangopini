@@ -273,8 +273,8 @@
     $('#aiRunTable').innerHTML=`${isSuperAdmin&&rows.length?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteAllAiRuns">Hapus semua riwayat yang tampil (${rows.length})</button></div>`:''}<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
       const summary=String(r.result_summary||'');
       const short=summary.length>260?summary.slice(0,260)+'…':summary;
-      const parsed=parseAiDraft(r);
-      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${parsed&&canManage?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${isSuperAdmin?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
+      const canPrepare=canManage&&r.status==='review'&&summary.trim().length>0;
+      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${canPrepare?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${isSuperAdmin?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
     }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table>`;
     $('#deleteAllAiRuns')?.addEventListener('click',deleteAllAiRuns);
     $$('[data-delete-ai-run]').forEach(b=>b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiRun)));
@@ -301,20 +301,26 @@
   async function prepareArticleFromAi(id){
     const run=state.aiRuns.find(x=>x.id===id);
     if(!run)return reportError(new Error('Riwayat AI tidak ditemukan. Muat ulang daftar.'));
+    if(run.status!=='review')return reportError(new Error('Hanya hasil AI berstatus review yang dapat disiapkan menjadi artikel.'));
+    const raw=String(run.result_summary||'').trim();
+    if(!raw)return reportError(new Error('Hasil AI kosong. Tidak ada isi yang dapat dipindahkan.'));
     const parsed=parseAiDraft(run);
-    if(!parsed)return reportError(new Error('Hasil ini merupakan laporan riset internal atau belum memiliki bagian draf berita yang layak. Jangan diterbitkan sebagai berita.'));
+    const fallbackTitle=String(run.topic||'Draf berita dari AI').replace(/\s+/g,' ').trim().slice(0,240);
+    const title=parsed?.title||fallbackTitle;
+    const excerpt=parsed?.excerpt||'Draf hasil kerja Karyawan AI. Periksa fakta, kelengkapan informasi, dan sumber sebelum diterbitkan.';
+    const body=parsed?.body||raw;
     articleForm.reset();
     articleForm.elements.id.value='';
     articleForm.dataset.originalStatus='draft';
-    if(articleForm.elements.title)articleForm.elements.title.value=parsed.title;
+    if(articleForm.elements.title)articleForm.elements.title.value=title;
     if(articleForm.elements.category)articleForm.elements.category.value='Pendidikan';
     if(articleForm.elements.author_name)articleForm.elements.author_name.value='Redaksi RUANG OPINI';
-    if(articleForm.elements.excerpt)articleForm.elements.excerpt.value=parsed.excerpt;
-    if(articleForm.elements.body)articleForm.elements.body.value=parsed.body;
+    if(articleForm.elements.excerpt)articleForm.elements.excerpt.value=excerpt;
+    if(articleForm.elements.body)articleForm.elements.body.value=body;
     if(articleForm.elements.source_urls)articleForm.elements.source_urls.value=(run.source_urls||[]).join('\n');
     $('#articleFormTitle').textContent='Periksa draf dari AI';
     articleModal.hidden=false;
-    setMessage($('#articleFormMessage'),'Draf dimasukkan sebagai artikel Draft. Periksa judul, isi, kategori, dan sumber sebelum menyimpan. Artikel belum tampil ke publik.','success');
+    setMessage($('#articleFormMessage'),'Hasil AI dipindahkan ke formulir sebagai Draft. Jika isinya berupa laporan riset, susun ulang menjadi berita. Periksa fakta dan sumber sebelum menyimpan. Artikel belum tampil ke publik.','success');
   }
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
