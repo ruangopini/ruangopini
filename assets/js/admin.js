@@ -247,12 +247,72 @@
   $('#refreshSubmissions').addEventListener('click',loadSubmissions);
 
   // KARYAWAN AI
+  function extractAiSection(text, heading, nextHeadings=[]){
+    const lines=String(text||'').split(/\r?\n/);
+    const start=lines.findIndex(line=>new RegExp('^\\s*(?:\\d+[.)]\\s*)?'+heading+'\\s*:?\\s*$','i').test(line.trim()));
+    if(start<0)return '';
+    let end=lines.length;
+    for(let i=start+1;i<lines.length;i++){
+      if(nextHeadings.some(h=>new RegExp('^\\s*(?:\\d+[.)]\\s*)?'+h+'\\s*:?\\s*$','i').test(lines[i].trim()))){end=i;break;}
+    }
+    return lines.slice(start+1,end).join('\n').trim();
+  }
+  function parseAiDraft(run){
+    const raw=String(run.result_summary||'');
+    if(!/^\s*STATUS:\s*BAHAN BERITA SIAP DIEDIT\b/i.test(raw))return null;
+    const titleBlock=extractAiSection(raw,'Rekomendasi judul',['Inti informasi','Fakta yang terverifikasi','Informasi yang belum terverifikasi','Draf berita']);
+    const excerpt=extractAiSection(raw,'Inti informasi',['Fakta yang terverifikasi','Informasi yang belum terverifikasi','Draf berita']);
+    const body=extractAiSection(raw,'Draf berita',['Daftar sumber','Catatan khusus untuk editor']);
+    const title=titleBlock.split(/\r?\n/).map(x=>x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/,'').trim()).find(Boolean)||'';
+    if(!title||!body||/^tidak dibuat/i.test(body))return null;
+    return {title:title.slice(0,240),excerpt:excerpt.replace(/^[-*•]\s*/gm,'').trim(),body};
+  }
   function renderAiRuns(rows){
-    $('#aiRunTable').innerHTML=`<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th></tr></thead><tbody>${rows.map(r=>{
+    const canManage=state.profile?.role==='super_admin'||state.profile?.role==='editor';
+    const failedCount=rows.filter(r=>r.status==='failed').length;
+    $('#aiRunTable').innerHTML=`${state.profile?.role==='super_admin'&&failedCount?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteFailedAiRuns">Hapus semua riwayat gagal (${failedCount})</button></div>`:''}<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
       const summary=String(r.result_summary||'');
       const short=summary.length>260?summary.slice(0,260)+'…':summary;
-      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td></tr>`;
-    }).join('')||'<tr><td colspan="4">Belum ada aktivitas AI.</td></tr>'}</tbody></table>`;
+      const parsed=parseAiDraft(r);
+      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${parsed&&canManage?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${r.status==='failed'&&state.profile?.role==='super_admin'?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
+    }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table>`;
+    $('#deleteFailedAiRuns')?.addEventListener('click',deleteFailedAiRuns);
+    $$('[data-delete-ai-run]').forEach(b=>b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiRun)));
+    $$('[data-ai-to-article]').forEach(b=>b.addEventListener('click',()=>prepareArticleFromAi(b.dataset.aiToArticle)));
+  }
+  async function deleteAiRun(id){
+    if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
+    if(!confirm('Hapus riwayat tugas AI yang gagal ini?'))return;
+    const {error}=await RO.client.from('ai_runs').delete().eq('id',id).eq('status','failed');
+    if(error)return reportError(error);
+    await audit('ai_failed_run_deleted','ai_run',id,{});alertMsg('Riwayat AI gagal dihapus.');await loadAI();
+  }
+  async function deleteFailedAiRuns(){
+    if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
+    const ids=state.aiRuns.filter(r=>r.status==='failed').map(r=>r.id);
+    if(!ids.length)return alertMsg('Tidak ada riwayat gagal pada daftar ini.');
+    if(!confirm(`Hapus ${ids.length} riwayat AI gagal yang tampil? Draf Review tidak akan dihapus.`))return;
+    const {error}=await RO.client.from('ai_runs').delete().in('id',ids).eq('status','failed');
+    if(error)return reportError(error);
+    await audit('ai_failed_runs_deleted','ai_run',null,{count:ids.length});alertMsg(`${ids.length} riwayat gagal dihapus.`);await loadAI();
+  }
+  async function prepareArticleFromAi(id){
+    const run=state.aiRuns.find(x=>x.id===id);
+    if(!run)return reportError(new Error('Riwayat AI tidak ditemukan. Muat ulang daftar.'));
+    const parsed=parseAiDraft(run);
+    if(!parsed)return reportError(new Error('Hasil ini merupakan laporan riset internal atau belum memiliki bagian draf berita yang layak. Jangan diterbitkan sebagai berita.'));
+    articleForm.reset();
+    articleForm.elements.id.value='';
+    articleForm.dataset.originalStatus='draft';
+    if(articleForm.elements.title)articleForm.elements.title.value=parsed.title;
+    if(articleForm.elements.category)articleForm.elements.category.value='Pendidikan';
+    if(articleForm.elements.author_name)articleForm.elements.author_name.value='Redaksi RUANG OPINI';
+    if(articleForm.elements.excerpt)articleForm.elements.excerpt.value=parsed.excerpt;
+    if(articleForm.elements.body)articleForm.elements.body.value=parsed.body;
+    if(articleForm.elements.source_urls)articleForm.elements.source_urls.value=(run.source_urls||[]).join('\n');
+    $('#articleFormTitle').textContent='Periksa draf dari AI';
+    articleModal.hidden=false;
+    setMessage($('#articleFormMessage'),'Draf dimasukkan sebagai artikel Draft. Periksa judul, isi, kategori, dan sumber sebelum menyimpan. Artikel belum tampil ke publik.','success');
   }
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
@@ -279,7 +339,7 @@
     try{
       const [staff,runs,countResult,settings,counterResult]=await Promise.all([
         RO.client.from('ai_employees').select('*').order('sort_order'),
-        RO.client.from('ai_runs').select('id,staff_code,topic,status,created_at,result_summary,error_message').order('created_at',{ascending:false}).limit(25),
+        RO.client.from('ai_runs').select('id,staff_code,topic,status,created_at,result_summary,error_message,source_urls').order('created_at',{ascending:false}).limit(25),
         RO.client.from('ai_runs').select('id',{count:'exact',head:true}).gte('created_at',jakartaDayStartIso()),
         RO.client.from('site_settings').select('ai_daily_target,ai_daily_max').eq('id',1).maybeSingle(),
         RO.client.from('ai_daily_counters').select('reserved_count').eq('day_key',jakartaDateKey()).maybeSingle()
@@ -328,9 +388,7 @@
 
   $('#aiTaskForm').addEventListener('submit',async e=>{
     e.preventDefault();
-    // Simpan referensi form sebelum proses async; e.currentTarget menjadi null setelah await.
-    const form=e.currentTarget;
-    const f=new FormData(form),msg=$('#aiTaskMessage'),btn=$('#runAiButton');
+    const f=new FormData(e.currentTarget),msg=$('#aiTaskMessage'),btn=$('#runAiButton');
     if(state.profile?.role!=='super_admin'){
       setMessage(msg,'Hanya Super Admin yang dapat menjalankan tugas melalui Edge Function ai-worker.','error');return;
     }
@@ -359,8 +417,8 @@
 
       setMessage(msg,`${data.message||'Draf AI berhasil dibuat.'} Status: ${data.status||'review'}. Hasil tersimpan di riwayat untuk pemeriksaan editor.`,'success');
       await audit('ai_task_requested','ai_run',data.run_id||null,{staff_code:staffCode,topic,status:data.status||'review'});
-      form.elements.topic.value='';
-      form.elements.source_urls.value='';
+      e.currentTarget.elements.topic.value='';
+      e.currentTarget.elements.source_urls.value='';
       await loadAI();
       await loadOverview();
     }catch(err){
