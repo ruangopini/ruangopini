@@ -178,11 +178,25 @@
   function renderArticles(){
     const q=$('#articleSearch').value.toLowerCase();
     const rows=state.articles.filter(a=>String(a.title||'').toLowerCase().includes(q));
-    $('#articleTable').innerHTML=`<table class="data-table"><thead><tr><th>Judul</th><th>Kategori</th><th>Status</th><th>Dibuat</th><th>Tindakan</th></tr></thead><tbody>${rows.map(a=>`<tr><td><strong>${RO.esc(a.title)}</strong><br><small>${RO.esc(a.author_name||'Redaksi')}</small></td><td>${RO.esc(a.category)}</td><td>${pill(a.status)}</td><td>${date(a.created_at)}</td><td><div class="table-actions"><button class="tiny-button" data-edit-article="${a.id}">Edit</button>${a.status==='draft'?`<button class="tiny-button primary" data-submit-review="${a.id}">Ajukan review</button>`:''}${a.status==='review'?`<button class="tiny-button primary" data-approve-article="${a.id}">Setujui</button>`:''}${a.status==='approved'?`<button class="tiny-button primary" data-publish-article="${a.id}">Terbitkan</button>`:''}</div></td></tr>`).join('')||'<tr><td colspan="5">Belum ada artikel.</td></tr>'}</tbody></table>`;
+    const isSuperAdmin=state.profile?.role==='super_admin';
+    $('#articleTable').innerHTML=`<table class="data-table"><thead><tr><th>Judul</th><th>Kategori</th><th>Status</th><th>Dibuat</th><th>Tindakan</th></tr></thead><tbody>${rows.map(a=>{
+      const id=RO.esc(a.id);
+      return `<tr><td><strong>${RO.esc(a.title)}</strong><br><small>${RO.esc(a.author_name||'Redaksi')}</small></td><td>${RO.esc(a.category||'-')}</td><td>${pill(a.status)}</td><td>${date(a.created_at)}</td><td><div class="table-actions">
+        <button type="button" class="tiny-button" data-edit-article="${id}">Edit</button>
+        ${a.status==='draft'?`<button type="button" class="tiny-button primary" data-submit-review="${id}">Ajukan review</button>`:''}
+        ${a.status==='review'?`<button type="button" class="tiny-button primary" data-approve-article="${id}">Setujui</button><button type="button" class="tiny-button" data-return-draft="${id}">Kembalikan ke Draft</button>`:''}
+        ${a.status==='approved'?`<button type="button" class="tiny-button primary" data-publish-article="${id}">Terbitkan</button><button type="button" class="tiny-button" data-return-draft="${id}">Kembalikan ke Draft</button>`:''}
+        ${a.status==='published'?`<button type="button" class="tiny-button primary" data-unpublish-article="${id}">Tarik Publikasi</button>`:''}
+        ${isSuperAdmin?`<button type="button" class="tiny-button" data-delete-article="${id}">Hapus</button>`:''}
+      </div></td></tr>`;
+    }).join('')||'<tr><td colspan="5">Belum ada artikel.</td></tr>'}</tbody></table>`;
     $$('[data-edit-article]').forEach(b=>b.addEventListener('click',()=>editArticle(b.dataset.editArticle)));
     $$('[data-submit-review]').forEach(b=>b.addEventListener('click',()=>setArticleStatus(b.dataset.submitReview,'review')));
     $$('[data-approve-article]').forEach(b=>b.addEventListener('click',()=>setArticleStatus(b.dataset.approveArticle,'approved')));
     $$('[data-publish-article]').forEach(b=>b.addEventListener('click',()=>setArticleStatus(b.dataset.publishArticle,'published')));
+    $$('[data-return-draft]').forEach(b=>b.addEventListener('click',()=>setArticleStatus(b.dataset.returnDraft,'draft')));
+    $$('[data-unpublish-article]').forEach(b=>b.addEventListener('click',()=>setArticleStatus(b.dataset.unpublishArticle,'draft')));
+    $$('[data-delete-article]').forEach(b=>b.addEventListener('click',()=>deleteArticle(b.dataset.deleteArticle)));
   }
   $('#articleSearch').addEventListener('input',renderArticles);
   $('#articleStatusFilter').addEventListener('change',loadArticles);
@@ -215,10 +229,22 @@
       articleModal.hidden=true;alertMsg('Artikel tersimpan.');loadArticles();
     }catch(err){setMessage($('#articleFormMessage'),err.message,'error');}
   });
+  async function deleteArticle(id){
+    if(state.profile?.role!=='super_admin')return reportError(new Error('Hanya Super Admin yang dapat menghapus artikel.'));
+    const row=state.articles.find(x=>String(x.id)===String(id));
+    if(!row)return reportError(new Error('Artikel tidak ditemukan. Muat ulang daftar.'));
+    if(!confirm(`HAPUS ARTIKEL SECARA PERMANEN?\n\nJudul: ${row.title}\nStatus: ${row.status}\n\nTindakan ini tidak dapat dibatalkan.`))return;
+    const {error}=await RO.client.from('articles').delete().eq('id',id);
+    if(error)return reportError(error);
+    await audit('article_deleted','article',id,{title:row.title,status:row.status});
+    alertMsg('Artikel berhasil dihapus.');
+    await loadArticles();
+  }
+
   async function setArticleStatus(id,status){
     const row=state.articles.find(x=>x.id===id);
     if(status==='published'&&!confirm('Terbitkan artikel ini ke website publik?'))return;
-    const payload={status};if(status==='published')payload.published_at=new Date().toISOString();
+    const payload={status};if(status==='published')payload.published_at=new Date().toISOString();else if(status==='draft')payload.published_at=null;
     const {error}=await RO.client.from('articles').update(payload).eq('id',id);
     if(error){reportError(error);return;}
     await audit('article_status_changed','article',id,{status,title:row?.title});
