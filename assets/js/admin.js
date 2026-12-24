@@ -1428,6 +1428,101 @@
     }
   }
 
+
+  // =========================================================
+  // UJI SCOUT — hanya Super Admin, mode dry-run tanpa kuota
+  // =========================================================
+
+  function ensureScoutTestPanel(){
+    const grid=$('#aiStaffGrid');
+    if(!grid||document.getElementById('scoutDryTestPanel'))return;
+    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true)return;
+
+    const panel=document.createElement('section');
+    panel.id='scoutDryTestPanel';
+    panel.style.cssText='margin:14px 0;padding:16px;border:1px solid var(--border,#dbe2ea);border-radius:12px;background:var(--surface,#fff)';
+    panel.innerHTML=`
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0 0 6px">Uji RSS Scout</h3>
+          <p class="helper-note" style="margin:0">Simulasi pemindaian RSS. Mode ini tidak menjalankan AI, tidak membuat riwayat tugas, dan tidak memakai kuota harian.</p>
+        </div>
+        <button type="button" class="tiny-button primary" id="runScoutDryTest">UJI SCOUT</button>
+      </div>
+      <p id="scoutDryTestMessage" class="form-message" role="status" aria-live="polite"></p>
+      <pre id="scoutDryTestResult" hidden style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto;padding:12px;border-radius:8px;background:var(--surface-muted,#f5f6f8);font-size:12px"></pre>
+    `;
+    grid.parentElement.insertBefore(panel,grid);
+    panel.querySelector('#runScoutDryTest')?.addEventListener('click',runScoutDryTest);
+  }
+
+  async function runScoutDryTest(){
+    const button=$('#runScoutDryTest');
+    const message=$('#scoutDryTestMessage');
+    const output=$('#scoutDryTestResult');
+
+    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
+      setMessage(message,'Uji Scout hanya tersedia untuk Super Admin aktif.','error');
+      return;
+    }
+
+    if(!button||button.disabled)return;
+    button.disabled=true;
+    button.textContent='Memindai RSS…';
+    if(output){output.hidden=true;output.textContent='';}
+    setMessage(message,'Menghubungi RSS Scout dalam mode simulasi…');
+
+    try{
+      const {data:sessionData,error:sessionError}=await RO.client.auth.getSession();
+      if(sessionError)throw sessionError;
+
+      const accessToken=sessionData.session?.access_token;
+      if(!accessToken)throw new Error('Sesi login tidak ditemukan. Silakan login kembali.');
+
+      const {data,error}=await RO.client.functions.invoke('ai-news-scout',{
+        body:{dry_run:true},
+        headers:{Authorization:`Bearer ${accessToken}`}
+      });
+
+      if(error){
+        let detail=error.message||'Edge Function gagal dipanggil.';
+        try{
+          const response=error.context;
+          if(response&&typeof response.json==='function'){
+            const body=await response.json();
+            detail=body.error||body.message||detail;
+          }
+        }catch(_){}
+        throw new Error(detail);
+      }
+
+      if(!data||data.success!==true){
+        throw new Error(data?.error||'Scout tidak berhasil menyelesaikan simulasi.');
+      }
+
+      if(output){
+        output.textContent=JSON.stringify(data,null,2);
+        output.hidden=false;
+      }
+      setMessage(message,'Uji Scout selesai. Periksa kandidat dan hasil penyaringan di bawah. Tidak ada tugas AI yang dijalankan.','success');
+
+      await audit('ai_news_scout_dry_run','ai_news_scout',null,{
+        feeds_checked:data.feeds_checked??null,
+        candidates_found:data.candidates_found??null,
+        new_candidates:data.new_candidates??null
+      });
+    }catch(error){
+      setMessage(message,error.message||'Uji Scout gagal dijalankan.','error');
+      if(output){
+        output.textContent=error.stack||error.message||String(error);
+        output.hidden=false;
+      }
+    }finally{
+      button.disabled=false;
+      button.textContent='UJI SCOUT';
+    }
+  }
+
   async function loadAI(){
     try{
       const [staff,runs,countResult,settings,counterResult]=await Promise.all([
@@ -1487,6 +1582,8 @@
         1,
         Math.min(5,Number(settings.data?.ai_daily_max)||5)
       );
+
+      ensureScoutTestPanel();
 
       $('#aiStaffGrid').innerHTML=state.staff.map(s=>`
         <article class="ai-staff-card">
