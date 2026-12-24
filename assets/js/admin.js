@@ -267,15 +267,23 @@
     if(!title||!body||/^tidak dibuat/i.test(body))return null;
     return {title:title.slice(0,240),excerpt:excerpt.replace(/^[-*•]\s*/gm,'').trim(),body};
   }
+  if(!document.getElementById('aiRunsResponsiveStyle')){
+    const style=document.createElement('style');
+    style.id='aiRunsResponsiveStyle';
+    style.textContent='.ai-runs-table-wrap{width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.ai-run-actions{display:flex;flex-wrap:wrap;gap:6px;min-width:150px}.ai-run-actions .tiny-button{white-space:nowrap}';
+    document.head.appendChild(style);
+  }
   function renderAiRuns(rows){
     const canManage=state.profile?.role==='super_admin'||state.profile?.role==='editor';
     const isSuperAdmin=state.profile?.role==='super_admin';
-    $('#aiRunTable').innerHTML=`${isSuperAdmin&&rows.length?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteAllAiRuns">Hapus semua riwayat yang tampil (${rows.length})</button></div>`:''}<table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
+    const normalizedStatus=value=>String(value||'').trim().toLowerCase();
+    $('#aiRunTable').innerHTML=`${isSuperAdmin&&rows.length?`<div class="table-actions" style="margin-bottom:12px"><button class="tiny-button" id="deleteAllAiRuns">Hapus semua riwayat yang tampil (${rows.length})</button></div>`:''}<div class="ai-runs-table-wrap"><table class="data-table"><thead><tr><th>Karyawan</th><th>Topik dan hasil</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead><tbody>${rows.map(r=>{
       const summary=String(r.result_summary||'');
       const short=summary.length>260?summary.slice(0,260)+'…':summary;
-      const canPrepare=canManage&&r.status==='review'&&summary.trim().length>0;
-      return `<tr><td>${RO.esc(r.staff_code)}</td><td><strong>${RO.esc(r.topic)}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions">${canPrepare?`<button class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${isSuperAdmin?`<button class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
-    }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table>`;
+      const isReview=normalizedStatus(r.status)==='review';
+      const canPrepare=isReview&&canManage;
+      return `<tr><td>${RO.esc(r.staff_code||'-')}</td><td><strong>${RO.esc(r.topic||'Tanpa topik')}</strong>${summary?`<details><summary>Lihat hasil draf</summary><div class="ai-result-preview">${RO.esc(summary)}</div></details><small>${RO.esc(short)}</small>`:''}${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td><td>${pill(r.status)}</td><td>${date(r.created_at)}</td><td><div class="table-actions ai-run-actions">${canPrepare?`<button type="button" class="tiny-button primary" data-ai-to-article="${RO.esc(r.id)}">Siapkan artikel</button>`:''}${isSuperAdmin?`<button type="button" class="tiny-button" data-delete-ai-run="${RO.esc(r.id)}">Hapus</button>`:''}</div></td></tr>`;
+    }).join('')||'<tr><td colspan="5">Belum ada aktivitas AI.</td></tr>'}</tbody></table></div>`;
     $('#deleteAllAiRuns')?.addEventListener('click',deleteAllAiRuns);
     $$('[data-delete-ai-run]').forEach(b=>b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiRun)));
     $$('[data-ai-to-article]').forEach(b=>b.addEventListener('click',()=>prepareArticleFromAi(b.dataset.aiToArticle)));
@@ -299,9 +307,9 @@
     await audit('ai_runs_deleted','ai_run',null,{count:ids.length});alertMsg(`${ids.length} riwayat AI berhasil dihapus.`);await loadAI();
   }
   async function prepareArticleFromAi(id){
-    const run=state.aiRuns.find(x=>x.id===id);
+    const run=state.aiRuns.find(x=>String(x.id)===String(id));
     if(!run)return reportError(new Error('Riwayat AI tidak ditemukan. Muat ulang daftar.'));
-    if(run.status!=='review')return reportError(new Error('Hanya hasil AI berstatus review yang dapat disiapkan menjadi artikel.'));
+    if(String(run.status||'').trim().toLowerCase()!=='review')return reportError(new Error('Hanya hasil AI berstatus review yang dapat disiapkan menjadi artikel.'));
     const raw=String(run.result_summary||'').trim();
     if(!raw)return reportError(new Error('Hasil AI kosong. Tidak ada isi yang dapat dipindahkan.'));
     const parsed=parseAiDraft(run);
