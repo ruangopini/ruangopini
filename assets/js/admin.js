@@ -1524,6 +1524,25 @@
     }
   }
 
+  async function scoutFunctionError(error,fallback='Edge Function gagal dipanggil.'){
+    let detail=error?.message||error?.error_description||error?.error||'';
+    const response=error?.context;
+    if(response&&typeof response.clone==='function'){
+      try{
+        const body=await response.clone().json();
+        detail=body?.error||body?.message||body?.msg||detail;
+      }catch(_){
+        try{const raw=await response.clone().text();if(raw)detail=raw.slice(0,1200);}catch(__){}
+      }
+    }else if(response&&typeof response.json==='function'){
+      try{const body=await response.json();detail=body?.error||body?.message||body?.msg||detail;}catch(_){}
+    }
+    if(!detail&&error&&typeof error==='object'){
+      try{detail=JSON.stringify(error);}catch(_){}
+    }
+    return new Error(detail||fallback);
+  }
+
   async function runScoutProductionOne(){
     const button=$('#runScoutProductionOne');
     const message=$('#scoutDryTestMessage');
@@ -1546,7 +1565,7 @@
       const {data:scan,error:scanError}=await RO.client.functions.invoke('ai-news-scout',{
         body:{dry_run:true},headers:{Authorization:`Bearer ${accessToken}`}
       });
-      if(scanError)throw scanError;
+      if(scanError)throw await scoutFunctionError(scanError,'Gagal memeriksa ulang kandidat melalui ai-news-scout.');
       if(!scan?.success||!Array.isArray(scan.preview)||!scan.preview.length)throw new Error('Tidak ada kandidat pendidikan yang lolos pemeriksaan ulang. Tidak ada kuota yang digunakan.');
       const candidate=scan.preview[0];
       if(!candidate?.url)throw new Error('URL kandidat teratas tidak tersedia.');
@@ -1554,11 +1573,7 @@
         body:{production_one:true,candidate_url:candidate.url},
         headers:{Authorization:`Bearer ${accessToken}`}
       });
-      if(error){
-        let detail=error.message||'Edge Function gagal dipanggil.';
-        try{const response=error.context;if(response&&typeof response.json==='function'){const body=await response.json();detail=body.error||body.message||detail;}}catch(_){}
-        throw new Error(detail);
-      }
+      if(error)throw await scoutFunctionError(error,'Gagal menjalankan produksi melalui ai-news-scout.');
       if(output){output.textContent=JSON.stringify({selected_candidate:candidate,production_result:data},null,2);output.hidden=false;}
       if(!data||data.success!==true||Number(data.tasks_succeeded)!==1){
         setMessage(message,data?.error||'Produksi tidak berhasil diselesaikan. Periksa hasil dan log sebelum mencoba ulang.','error');
