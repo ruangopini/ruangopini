@@ -241,14 +241,31 @@
     await loadArticles();
   }
 
+  function isInternalAiReport(article){
+    const text=[article?.title,article?.excerpt,article?.body].filter(Boolean).join('\n').toLowerCase();
+    const blockedMarkers=[
+      'status: laporan riset internal',
+      'belum layak publikasi',
+      'catatan khusus untuk editor',
+      'daftar sumber dan status akses masing-masing',
+      'draf berita tidak dibuat karena bukti belum memadai',
+      'belum dapat ditetapkan — menunggu verifikasi fakta'
+    ];
+    return blockedMarkers.some(marker=>text.includes(marker));
+  }
+
   async function setArticleStatus(id,status){
-    const row=state.articles.find(x=>x.id===id);
+    const row=state.articles.find(x=>String(x.id)===String(id));
+    if(!row)return reportError(new Error('Artikel tidak ditemukan. Muat ulang daftar.'));
+    if(status==='published'&&isInternalAiReport(row)){
+      return reportError(new Error('Publikasi diblokir: artikel ini masih berupa laporan riset internal atau memuat catatan editor. Ubah menjadi naskah berita yang sudah diverifikasi, hapus catatan internal, simpan, lalu ajukan kembali untuk persetujuan.'));
+    }
     if(status==='published'&&!confirm('Terbitkan artikel ini ke website publik?'))return;
     const payload={status};if(status==='published')payload.published_at=new Date().toISOString();else if(status==='draft')payload.published_at=null;
     const {error}=await RO.client.from('articles').update(payload).eq('id',id);
     if(error){reportError(error);return;}
     await audit('article_status_changed','article',id,{status,title:row?.title});
-    alertMsg(status==='published'?'Artikel berhasil diterbitkan.':status==='approved'?'Artikel disetujui dan siap diterbitkan.':'Artikel diajukan ke antrean review.');
+    alertMsg(status==='published'?'Artikel berhasil diterbitkan.':status==='approved'?'Artikel disetujui dan siap diterbitkan.':status==='draft'?'Artikel dikembalikan menjadi Draft dan ditarik dari publikasi.':'Artikel diajukan ke antrean review.');
     loadArticles();
   }
 
