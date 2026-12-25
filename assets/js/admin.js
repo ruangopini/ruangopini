@@ -2002,7 +2002,7 @@
           <thead>
             <tr>
               <th>Promosi</th><th>Pengiklan</th><th>Penempatan</th>
-              <th>Periode</th><th>Pembayaran</th><th>Status</th>
+              <th>URL tujuan</th><th>Periode</th><th>Pembayaran</th><th>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -2011,6 +2011,7 @@
                 <td><strong>${RO.esc(a.title)}</strong></td>
                 <td>${RO.esc(a.advertiser_name)}</td>
                 <td>${RO.esc(a.placement)}</td>
+                <td>${a.target_url?`<a href="${RO.esc(a.target_url)}" target="_blank" rel="noopener">Buka URL ↗</a>`:'<small>Tanpa tautan</small>'}</td>
                 <td>${date(a.starts_at)} – ${date(a.ends_at)}</td>
                 <td>
                   <select class="status-select" data-ad-payment="${a.id}">
@@ -2029,7 +2030,7 @@
                   </select>
                 </td>
               </tr>
-            `).join('')||'<tr><td colspan="6">Belum ada iklan terdaftar.</td></tr>'}
+            `).join('')||'<tr><td colspan="7">Belum ada iklan terdaftar.</td></tr>'}
           </tbody>
         </table>
       `;
@@ -2159,6 +2160,18 @@
       if(!urlData?.publicUrl)throw new Error('Banner terunggah, tetapi URL publik tidak dapat dibuat.');
 
       const {banner_file,...adFields}=v;
+      // URL tujuan bersifat opsional. Nilai kosong disimpan sebagai NULL.
+      const targetUrl=String(v.target_url||'').trim();
+      if(targetUrl){
+        let parsedTarget;
+        try{parsedTarget=new URL(targetUrl);}
+        catch(_){throw new Error('URL tujuan tidak valid. Kosongkan jika banner tidak perlu ditautkan.');}
+        if(!['http:','https:'].includes(parsedTarget.protocol)){
+          throw new Error('URL tujuan harus menggunakan http:// atau https://.');
+        }
+      }
+      adFields.target_url=targetUrl||null;
+
       const {error}=await RO.client.from('ads').insert({
         ...adFields,
         image_url:urlData.publicUrl,
