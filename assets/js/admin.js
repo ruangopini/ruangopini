@@ -457,9 +457,57 @@
   const articleModal=$('#articleEditor');
   const articleForm=$('#articleForm');
 
+  const coverFileInput=$('#articleCoverFile');
+  const coverUrlInput=$('#articleCoverImageUrl');
+  const coverPreviewWrap=$('#articleCoverPreviewWrap');
+  const coverPreview=$('#articleCoverPreview');
+
+  function showCoverPreview(url){
+    if(!coverPreviewWrap||!coverPreview)return;
+    if(url){
+      coverPreview.src=url;
+      coverPreviewWrap.hidden=false;
+    }else{
+      coverPreview.removeAttribute('src');
+      coverPreviewWrap.hidden=true;
+    }
+  }
+
+  function resetArticleCover(){
+    if(coverFileInput)coverFileInput.value='';
+    if(coverUrlInput)coverUrlInput.value='';
+    showCoverPreview('');
+  }
+
+  coverFileInput?.addEventListener('change',()=>{
+    const file=coverFileInput.files?.[0];
+    if(!file){
+      showCoverPreview(coverUrlInput?.value||'');
+      return;
+    }
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+      coverFileInput.value='';
+      setMessage($('#articleFormMessage'),'Format gambar harus JPG, PNG, atau WEBP.','error');
+      return;
+    }
+    if(file.size>10*1024*1024){
+      coverFileInput.value='';
+      setMessage($('#articleFormMessage'),'Ukuran gambar maksimal 10 MB.','error');
+      return;
+    }
+    showCoverPreview(URL.createObjectURL(file));
+    setMessage($('#articleFormMessage'),'Gambar dipilih. Gambar akan diunggah saat artikel disimpan.','success');
+  });
+
+  $('#removeArticleCover')?.addEventListener('click',()=>{
+    resetArticleCover();
+    setMessage($('#articleFormMessage'),'Pilihan gambar sampul dihapus.','');
+  });
+
   $('#newArticleButton').addEventListener('click',()=>{
     articleForm.reset();
     articleForm.elements.id.value='';
+    resetArticleCover();
     articleForm.dataset.originalStatus='draft';
     $('#articleFormTitle').textContent='Buat artikel';
     articleModal.hidden=false;
@@ -475,15 +523,18 @@
     }
 
     articleForm.reset();
+    if(coverFileInput)coverFileInput.value='';
     articleForm.dataset.originalStatus=data.status||'draft';
 
     for(const k of [
       'id','title','category','author_name','excerpt',
-      'cover_image','location','body'
+      'location','body'
     ]){
       if(articleForm.elements[k])articleForm.elements[k].value=data[k]||'';
     }
 
+    if(coverUrlInput)coverUrlInput.value=data.cover_image||'';
+    showCoverPreview(data.cover_image||'');
     articleForm.elements.source_urls.value=(data.source_urls||[]).join('\n');
 
     $('#articleFormTitle').textContent='Edit artikel';
@@ -497,45 +548,78 @@
   articleForm.addEventListener('submit',async e=>{
     e.preventDefault();
 
-    const f=new FormData(articleForm);
+    const form=articleForm;
+    const f=new FormData(form);
     const id=f.get('id');
+    const file=coverFileInput?.files?.[0]||null;
+    const submitButton=form.querySelector('button[type="submit"]');
+    const message=$('#articleFormMessage');
+
+    if(file){
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+        setMessage(message,'Format gambar harus JPG, PNG, atau WEBP.','error');
+        return;
+      }
+      if(file.size>10*1024*1024){
+        setMessage(message,'Ukuran gambar maksimal 10 MB.','error');
+        return;
+      }
+    }
 
     const payload={
-      title:f.get('title').trim(),
+      title:String(f.get('title')||'').trim(),
       slug:RO.slugify(f.get('title'))+'-'+Date.now().toString().slice(-6),
       category:f.get('category'),
       author_name:f.get('author_name')||'Redaksi RUANG OPINI',
       excerpt:f.get('excerpt'),
-      cover_image:f.get('cover_image')||null,
+      cover_image:coverUrlInput?.value||null,
       location:f.get('location')||null,
       body:f.get('body'),
       source_urls:String(f.get('source_urls')||'')
         .split(/\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x)),
-      status:id?(articleForm.dataset.originalStatus||'draft'):'draft'
+      status:id?(form.dataset.originalStatus||'draft'):'draft'
     };
 
-    try{
-      let result;
+    if(submitButton){submitButton.disabled=true;submitButton.textContent=file?'Mengunggah gambar…':'Menyimpan…';}
+    setMessage(message,file?'Mengunggah gambar sampul ke Supabase Storage…':'Menyimpan artikel…');
 
+    try{
+      if(file){
+        const safeName=file.name.toLowerCase().replace(/[^a-z0-9._-]/g,'-');
+        const path=`covers/${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}-${safeName}`;
+        const {error:uploadError}=await RO.client.storage
+          .from('ruang-opini-media')
+          .upload(path,file,{upsert:false,contentType:file.type,cacheControl:'3600'});
+        if(uploadError)throw new Error(`Upload gambar gagal: ${uploadError.message}`);
+
+        const {data:urlData}=RO.client.storage
+          .from('ruang-opini-media').getPublicUrl(path);
+        if(!urlData?.publicUrl)throw new Error('Upload berhasil, tetapi URL publik gambar tidak dapat dibuat.');
+        payload.cover_image=urlData.publicUrl;
+      }
+
+      let result;
       if(id){
         delete payload.slug;
         result=await RO.client.from('articles').update(payload).eq('id',id);
       }else{
         result=await RO.client.from('articles').insert(payload);
       }
-
       if(result.error)throw result.error;
 
+      if(coverUrlInput)coverUrlInput.value=payload.cover_image||'';
       await audit(id?'article_updated':'article_created','article',id||null,{
-        title:payload.title
+        title:payload.title,cover_image_uploaded:Boolean(file)
       });
 
       articleModal.hidden=true;
-      alertMsg('Artikel tersimpan.');
-      loadArticles();
+      alertMsg(file?'Artikel tersimpan dan gambar berhasil diunggah.':'Artikel tersimpan.');
+      await loadArticles();
 
     }catch(err){
-      setMessage($('#articleFormMessage'),err.message,'error');
+      setMessage(message,err.message||'Gagal menyimpan artikel.','error');
+    }finally{
+      if(submitButton){submitButton.disabled=false;submitButton.textContent='Simpan sebagai draft';}
     }
   });
 
