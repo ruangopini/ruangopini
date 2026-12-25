@@ -2541,12 +2541,15 @@
               </td>
               <td>${pill(c.status)}</td>
               <td>
-                <select class="status-select" data-comment="${c.id}">
-                  <option value="pending">Pending</option>
-                  <option value="approved">Setujui</option>
-                  <option value="hidden">Sembunyikan</option>
-                  <option value="rejected">Tolak</option>
-                </select>
+                <div class="table-actions">
+                  <select class="status-select" data-comment="${c.id}">
+                    <option value="pending">Menunggu</option>
+                    <option value="approved">Setujui</option>
+                    <option value="hidden">Sembunyikan</option>
+                    <option value="rejected">Tolak</option>
+                  </select>
+                  <button type="button" class="tiny-button" data-delete-comment="${c.id}">Hapus</button>
+                </div>
               </td>
             </tr>
           `).join('')||'<tr><td colspan="5">Belum ada komentar.</td></tr>'}
@@ -2569,6 +2572,21 @@
           alertMsg('Status komentar diperbarui.');
           loadComments();
         }
+      });
+    });
+
+    $$('[data-delete-comment]').forEach(button=>{
+      button.addEventListener('click',async()=>{
+        const id=button.dataset.deleteComment;
+        const row=data.find(x=>String(x.id)===String(id));
+        if(!confirm(`Hapus komentar dari ${row?.display_name||'pembaca'} secara permanen?`))return;
+        button.disabled=true;
+        const {error:deleteError}=await RO.client.from('comments').delete().eq('id',id);
+        button.disabled=false;
+        if(deleteError){reportError(deleteError);return;}
+        await audit('comment_deleted','comment',id,{display_name:row?.display_name||null});
+        alertMsg('Komentar berhasil dihapus.');
+        await loadComments();
       });
     });
   }

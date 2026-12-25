@@ -67,9 +67,180 @@ function bindAdClicks(root=document){
   });
 }
 
-(async()=>{const id=new URLSearchParams(location.search).get('id'),host=RO.$('#articleDetail'),related=RO.$('#relatedNews');if(!id){host.innerHTML='<div class="empty-state"><strong>Artikel tidak ditemukan.</strong><p>Silakan kembali ke arsip berita.</p></div>';return;}const {data,error}=await RO.client?.from('articles').select('id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at').eq('id',id).eq('status','published').maybeSingle()||{data:null,error:new Error('Supabase belum dikonfigurasi')};if(error||!data){RO.showConfigMessage(host);return;}document.title=`${data.title} — RUANG OPINI`;const sources=Array.isArray(data.source_urls)?data.source_urls.filter(s=>/^https:\/\//i.test(String(s))):[];host.innerHTML=`<header class="article-head"><span class="tag">${RO.esc(data.category)}</span><h1>${RO.esc(data.title)}</h1><p class="article-dek">${RO.esc(data.excerpt||'')}</p><div class="meta">${RO.esc(data.author_name||'Redaksi RUANG OPINI')} · ${RO.fmtDate(data.published_at)}${data.location?' · '+RO.esc(data.location):''}</div></header><img class="article-cover" src="${RO.esc(data.cover_image||'assets/img/hero-education.svg')}" alt="${RO.esc(data.title)}"><div class="article-body-layout"><div class="article-body">${(()=>{const html=RO.plainParagraphs(data.body);const slot='<div id="adInArticleSlot" class="article-ad-slot"></div>';const parts=html.split(/(<\/p>)/i);if(parts.length>2){parts.splice(2,0,slot);}else{parts.push(slot);}return parts.join('');})()}${sources.length?`<div class="source-list"><b>Sumber dan referensi</b>${sources.map(s=>`<a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">${RO.esc(s)}</a>`).join('')}</div>`:''}<p class="editorial-disclaimer">Catatan redaksi: artikel ini diterbitkan setelah melalui proses editorial RUANG OPINI. Koreksi dan hak jawab dapat disampaikan kepada redaksi.</p></div><aside class="article-side"><b>RUANG OPINI</b><p>Suara Pendidikan Indonesia</p><a href="kirim-berita.html">Kirim informasi →</a></aside></div>`;if(RO.client){try{
-const ads=await getLiveAds();
-const ad=ads.find(a=>a.placement==='in_article'&&a.image_url);
-if(ad){window.__roLiveAds=ads;const slot=document.getElementById('adInArticleSlot');if(slot){slot.innerHTML=renderAdCard(ad);slot.querySelector('.ro-ad-click').dataset.adId=ad.id;bindAdClicks(slot);}}
-}catch(e){console.warn('Iklan artikel tidak dapat dimuat:',e?.message||e);}}
-const {data:more}=await RO.articles(4);related.innerHTML=(more||[]).filter(x=>x.id!==id).slice(0,3).map(RO.card).join('');})();
+(async()=>{
+  const id=new URLSearchParams(location.search).get('id');
+  const host=RO.$('#articleDetail');
+  const related=RO.$('#relatedNews');
+  if(!host){console.error('Elemen #articleDetail tidak ditemukan.');return;}
+  if(!id){
+    host.innerHTML='<div class="empty-state"><strong>Artikel tidak ditemukan.</strong><p>Silakan kembali ke arsip berita.</p></div>';
+    return;
+  }
+  const {data,error}=await RO.client?.from('articles')
+    .select('id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at')
+    .eq('id',id).eq('status','published').maybeSingle()
+    ||{data:null,error:new Error('Supabase belum dikonfigurasi')};
+  if(error||!data){RO.showConfigMessage(host);return;}
+  document.title=`${data.title} — RUANG OPINI`;
+  const sources=Array.isArray(data.source_urls)
+    ?data.source_urls.filter(s=>/^https:\/\//i.test(String(s))):[];
+  host.innerHTML=`
+    <header class="article-head">
+      <span class="tag">${RO.esc(data.category)}</span>
+      <h1>${RO.esc(data.title)}</h1>
+      <p class="article-dek">${RO.esc(data.excerpt||'')}</p>
+      <div class="meta">${RO.esc(data.author_name||'Redaksi RUANG OPINI')} · ${RO.fmtDate(data.published_at)}${data.location?' · '+RO.esc(data.location):''}</div>
+    </header>
+    <img class="article-cover" src="${RO.esc(data.cover_image||'assets/img/hero-education.svg')}" alt="${RO.esc(data.title)}">
+    <div class="article-body-layout">
+      <div class="article-body">
+        ${(()=>{
+          const html=RO.plainParagraphs(data.body);
+          const slot='<div id="adInArticleSlot" class="article-ad-slot"></div>';
+          const parts=html.split(/(<\/p>)/i);
+          if(parts.length>2)parts.splice(2,0,slot);else parts.push(slot);
+          return parts.join('');
+        })()}
+        ${sources.length?`<div class="source-list"><b>Sumber dan referensi</b>${sources.map(s=>`<a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">${RO.esc(s)}</a>`).join('')}</div>`:''}
+        <p class="editorial-disclaimer">Catatan redaksi: artikel ini diterbitkan setelah melalui proses editorial RUANG OPINI. Koreksi dan hak jawab dapat disampaikan kepada redaksi.</p>
+      </div>
+      <aside class="article-side"><b>RUANG OPINI</b><p>Suara Pendidikan Indonesia</p><a href="kirim-berita.html">Kirim informasi →</a></aside>
+    </div>
+  `;
+
+  // Komentar: CSS dan markup dibuat khusus agar tidak mengubah layout artikel yang sudah ada.
+  const commentStyle=document.createElement('style');
+  commentStyle.id='roArticleCommentsStyle';
+  commentStyle.textContent=`
+    .ro-comments{margin:34px 0 12px;padding:22px;border:1px solid #e2e8ee;border-radius:10px;background:#fff;color:#183b59}
+    .ro-comments h2{margin:0 0 6px;font-size:23px;color:#173b5b}
+    .ro-comments-intro{margin:0 0 18px;color:#667789;font-size:14px;line-height:1.6}
+    .ro-comment-list{display:grid;gap:12px;margin:18px 0 24px}
+    .ro-comment-item{padding:14px 15px;border:1px solid #e7edf2;border-radius:8px;background:#f9fbfc}
+    .ro-comment-item strong{display:block;margin-bottom:5px;color:#183b59}
+    .ro-comment-item time{display:block;margin-bottom:8px;color:#8793a0;font-size:11px}
+    .ro-comment-item p{margin:0;color:#34495e;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+    .ro-comment-empty{padding:16px;border:1px dashed #d5dfe7;border-radius:8px;color:#7a8794;text-align:center;font-size:13px}
+    .ro-comment-form{display:grid;gap:13px;border-top:1px solid #e8edf1;padding-top:20px}
+    .ro-comment-form label{display:grid;gap:7px;font-size:13px;font-weight:700;color:#26455f}
+    .ro-comment-form input,.ro-comment-form textarea{box-sizing:border-box;width:100%;min-height:44px;padding:11px 12px;border:1px solid #d5dee6;border-radius:7px;background:#fff;color:#243746;font:400 14px/1.5 inherit}
+    .ro-comment-form textarea{min-height:112px;resize:vertical}
+    .ro-comment-captcha{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .ro-comment-captcha .question{font-weight:800;color:#173b5b;background:#f0f4f7;border-radius:6px;padding:10px 12px}
+    .ro-comment-captcha input{width:110px}
+    .ro-comment-submit{justify-self:start;border:0;border-radius:6px;background:#153b5b;color:#fff;padding:12px 18px;font-weight:800;cursor:pointer}
+    .ro-comment-submit:disabled{opacity:.65;cursor:wait}
+    .ro-comment-message{margin:0;min-height:18px;font-size:13px;line-height:1.5}
+    .ro-comment-message.success{color:#18734a}.ro-comment-message.error{color:#b42318}
+    .ro-comment-hp{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+    @media(max-width:640px){.ro-comments{padding:16px;margin-top:26px}.ro-comments h2{font-size:21px}.ro-comment-submit{width:100%}}
+  `;
+  document.head.appendChild(commentStyle);
+  const commentSection=document.createElement('section');
+  commentSection.className='ro-comments';
+  commentSection.id='roArticleComments';
+  commentSection.innerHTML=`
+    <h2>Ruang Komentar</h2>
+    <p class="ro-comments-intro">Sampaikan pendapat secara santun dan bertanggung jawab. Komentar akan diperiksa redaksi sebelum ditampilkan.</p>
+    <div class="ro-comment-list" id="roCommentList" aria-live="polite"><div class="ro-comment-empty">Memuat komentar…</div></div>
+    <form class="ro-comment-form" id="roCommentForm">
+      <label>Nama<input name="display_name" maxlength="80" autocomplete="name" required placeholder="Nama Anda"></label>
+      <label>Komentar<textarea name="body" minlength="5" maxlength="2000" required placeholder="Tulis komentar Anda…"></textarea></label>
+      <label class="ro-comment-hp" aria-hidden="true">Jangan isi kolom ini<input name="website" tabindex="-1" autocomplete="off"></label>
+      <label>Verifikasi sederhana <span class="ro-comment-captcha"><span class="question" id="roCommentQuestion">Memuat soal…</span><input name="captcha_answer" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" required placeholder="Jawaban"></span></label>
+      <button class="ro-comment-submit" id="roCommentSubmit" type="submit">Kirim komentar</button>
+      <p class="ro-comment-message" id="roCommentMessage" role="status" aria-live="polite"></p>
+    </form>
+  `;
+  host.appendChild(commentSection);
+
+  const commentList=commentSection.querySelector('#roCommentList');
+  const commentForm=commentSection.querySelector('#roCommentForm');
+  const questionNode=commentSection.querySelector('#roCommentQuestion');
+  const messageNode=commentSection.querySelector('#roCommentMessage');
+  const submitButton=commentSection.querySelector('#roCommentSubmit');
+  let challengeId='';
+  const setCommentMessage=(text,type='')=>{
+    messageNode.textContent=text;
+    messageNode.className='ro-comment-message'+(type?' '+type:'');
+  };
+  const loadApprovedComments=async()=>{
+    commentList.innerHTML='<div class="ro-comment-empty">Memuat komentar…</div>';
+    try{
+      const {data:comments,error:commentsError}=await RO.client.from('comments')
+        .select('id,display_name,body,created_at')
+        .eq('article_id',data.id).eq('status','approved')
+        .order('created_at',{ascending:true}).limit(100);
+      if(commentsError)throw commentsError;
+      commentList.innerHTML=(comments||[]).map(c=>`
+        <article class="ro-comment-item">
+          <strong>${RO.esc(c.display_name)}</strong>
+          <time>${RO.fmtDate(c.created_at)}</time>
+          <p>${RO.esc(c.body)}</p>
+        </article>
+      `).join('')||'<div class="ro-comment-empty">Belum ada komentar yang ditampilkan. Jadilah yang pertama berkomentar.</div>';
+    }catch(err){
+      console.error('Gagal memuat komentar:',err);
+      commentList.innerHTML='<div class="ro-comment-empty">Komentar belum dapat dimuat. Silakan coba lagi nanti.</div>';
+    }
+  };
+  const loadCommentChallenge=async()=>{
+    questionNode.textContent='Memuat soal…';
+    challengeId='';
+    try{
+      const {data:challenge,error:challengeError}=await RO.client.functions.invoke('comment-submit',{body:{action:'challenge'}});
+      if(challengeError)throw challengeError;
+      if(!challenge?.success||!challenge.challenge_id||!challenge.question)throw new Error(challenge?.error||'Soal verifikasi tidak tersedia.');
+      challengeId=challenge.challenge_id;
+      questionNode.textContent=challenge.question;
+    }catch(err){
+      console.error('Captcha komentar tidak tersedia:',err);
+      questionNode.textContent='Verifikasi tidak tersedia';
+      setCommentMessage('Form komentar sementara belum siap. Silakan coba beberapa saat lagi.','error');
+    }
+  };
+  commentForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(!challengeId){setCommentMessage('Soal verifikasi belum tersedia. Muat ulang soal.','error');return;}
+    const values=Object.fromEntries(new FormData(commentForm).entries());
+    submitButton.disabled=true;
+    submitButton.textContent='Mengirim…';
+    setCommentMessage('Mengirim komentar untuk pemeriksaan redaksi…');
+    try{
+      const {data:result,error:submitError}=await RO.client.functions.invoke('comment-submit',{
+        body:{
+          action:'submit',article_id:data.id,display_name:String(values.display_name||'').trim(),
+          body:String(values.body||'').trim(),captcha_answer:String(values.captcha_answer||'').trim(),
+          challenge_id:challengeId,website:String(values.website||'')
+        }
+      });
+      if(submitError)throw submitError;
+      if(!result?.success)throw new Error(result?.error||'Komentar tidak berhasil dikirim.');
+      commentForm.reset();
+      setCommentMessage('Terima kasih. Komentar Anda diterima dan akan tampil setelah disetujui redaksi.','success');
+      await loadCommentChallenge();
+    }catch(err){
+      setCommentMessage(err.message||'Komentar gagal dikirim. Silakan coba kembali.','error');
+      await loadCommentChallenge();
+    }finally{
+      submitButton.disabled=false;
+      submitButton.textContent='Kirim komentar';
+    }
+  });
+  await Promise.all([loadApprovedComments(),loadCommentChallenge()]);
+
+  // Iklan In Article — mempertahankan mekanisme yang sudah terpasang.
+  if(RO.client){
+    try{
+      const ads=await getLiveAds();
+      const ad=ads.find(a=>a.placement==='in_article'&&a.image_url);
+      if(ad){
+        window.__roLiveAds=ads;
+        const slot=document.getElementById('adInArticleSlot');
+        if(slot){slot.innerHTML=renderAdCard(ad);slot.querySelector('.ro-ad-click').dataset.adId=ad.id;bindAdClicks(slot);}
+      }
+    }catch(e){console.warn('Iklan artikel tidak dapat dimuat:',e?.message||e);}
+  }
+  const {data:more}=await RO.articles(4);
+  if(related)related.innerHTML=(more||[]).filter(x=>x.id!==id).slice(0,3).map(RO.card).join('');
+})();
