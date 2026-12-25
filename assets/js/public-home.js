@@ -1,4 +1,73 @@
-/* RUANG OPINI — konten beranda dan sistem banner iklan */
+
+function ensureAdLightbox(){
+  if(document.getElementById('roAdLightbox')) return;
+  const style=document.createElement('style');
+  style.id='roAdLightboxStyle';
+  style.textContent=`
+    .ro-ad-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #e5e7eb;background:#fff;border-radius:10px}
+    .ro-ad-card img{display:block;max-width:100%;height:auto;max-height:260px;object-fit:contain;margin:auto;border-radius:6px}
+    .ro-ad-card button{cursor:pointer;border:0;border-radius:6px;padding:9px 12px;background:#102f50;color:#fff;font-weight:700}
+    .ro-ad-card .ro-ad-label{font-size:10px;letter-spacing:.12em;color:#9a6b24;font-weight:800}
+    .ro-ad-lightbox{position:fixed;inset:0;z-index:99999;background:rgba(5,18,32,.88);display:flex;align-items:center;justify-content:center;padding:18px}
+    .ro-ad-lightbox[hidden]{display:none}
+    .ro-ad-lightbox-panel{position:relative;max-width:min(94vw,900px);max-height:92vh;background:#fff;border-radius:12px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:14px}
+    .ro-ad-lightbox-panel img{max-width:100%;max-height:72vh;width:auto;height:auto;object-fit:contain}
+    .ro-ad-lightbox-close{position:absolute;right:8px;top:8px;width:38px;height:38px;border-radius:50%;border:0;background:#102f50;color:#fff;font-size:24px;cursor:pointer}
+    .ro-ad-lightbox-visit{display:inline-block;background:#df8b25;color:#fff;text-decoration:none;padding:11px 18px;border-radius:6px;font-weight:800}
+    .ro-ad-click{cursor:zoom-in;border:0;background:transparent;padding:0;width:100%;display:block}
+    .ro-mobile-ad{display:none}
+    @media(max-width:600px){.ro-mobile-ad{display:block;position:relative;margin:12px auto;max-width:100%}.ro-mobile-ad .ro-ad-card img{max-height:100px}}
+  `;
+  document.head.appendChild(style);
+  const box=document.createElement('div');
+  box.id='roAdLightbox';box.className='ro-ad-lightbox';box.hidden=true;
+  box.innerHTML=`<div class="ro-ad-lightbox-panel" role="dialog" aria-modal="true" aria-label="Iklan"><button class="ro-ad-lightbox-close" type="button" aria-label="Tutup">×</button><img alt=""><strong class="ro-ad-lightbox-title"></strong><a class="ro-ad-lightbox-visit" hidden target="_blank" rel="noopener noreferrer sponsored">Kunjungi Iklan ↗</a></div>`;
+  document.body.appendChild(box);
+  const close=()=>{box.hidden=true;box.querySelector('img').removeAttribute('src');};
+  box.querySelector('.ro-ad-lightbox-close').addEventListener('click',close);
+  box.addEventListener('click',e=>{if(e.target===box)close();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)close();});
+}
+function showAdLightbox(ad){
+  ensureAdLightbox();
+  const box=document.getElementById('roAdLightbox');
+  const img=box.querySelector('img');
+  img.src=ad.image_url;img.alt=ad.title||'Iklan RUANG OPINI';
+  box.querySelector('.ro-ad-lightbox-title').textContent=ad.title||'Iklan';
+  const visit=box.querySelector('.ro-ad-lightbox-visit');
+  let target='';
+  try{const u=new URL(String(ad.target_url||'').trim());if(['http:','https:'].includes(u.protocol))target=u.href;}catch(_){}
+  visit.hidden=!target;
+  if(target)visit.href=target;else visit.removeAttribute('href');
+  box.hidden=false;
+}
+async function getLiveAds(){
+  if(!RO.client)return [];
+  const now=new Date().toISOString();
+  const {data,error}=await RO.client.from('ads')
+    .select('id,title,image_url,target_url,placement,starts_at,ends_at,status,payment_status')
+    .eq('status','active').eq('payment_status','paid')
+    .lte('starts_at',now).gte('ends_at',now)
+    .order('starts_at',{ascending:false});
+  if(error)throw error;
+  return data||[];
+}
+function renderAdCard(ad,extraClass=''){
+  const title=String(ad.title||'Iklan RUANG OPINI');
+  return `<div class="ro-ad-card ${extraClass}"><span class="ro-ad-label">IKLAN · RUANG KEMITRAAN</span><button class="ro-ad-click" type="button" aria-label="Lihat iklan ${RO.esc(title)}"><img src="${RO.esc(ad.image_url)}" alt="${RO.esc(title)}" loading="lazy"></button><strong>${RO.esc(title)}</strong></div>`;
+}
+function bindAdClicks(root=document){
+  root.querySelectorAll('.ro-ad-click').forEach(btn=>{
+    if(btn.dataset.bound)return;btn.dataset.bound='1';
+    btn.addEventListener('click',()=>{
+      const id=btn.dataset.adId;
+      const ad=window.__roLiveAds?.find(x=>String(x.id)===String(id));
+      if(ad)showAdLightbox(ad);
+    });
+  });
+}
+
+/* RUANG OPINI — konten beranda dan banner kemitraan */
 (async()=>{
   const latest=RO.$('#homeLatest');
   const opinions=RO.$('#homeOpinions');
@@ -19,113 +88,21 @@
     `<a class="opinion-row" href="artikel.html?id=${encodeURIComponent(a.id)}"><small>${RO.fmtDate(a.published_at)}</small><strong>${RO.esc(a.title)}</strong><span>↗</span></a>`
   ).join('')||'<div class="empty-state">Belum ada kolom opini yang diterbitkan.</div>';
 
+
   if(!RO.client)return;
-
-  const sidebar=document.querySelector('.hero-aside');
-  const sidebarAnchor=sidebar?.querySelector('.editorial-note');
-  const footerSlot=RO.$('.ad-placeholder');
-
   try{
-    const now=new Date().toISOString();
-    const {data:ads,error:adError}=await RO.client.from('ads')
-      .select('id,title,image_url,target_url,placement,starts_at,ends_at,status,payment_status')
-      .in('placement',['sidebar','homepage_banner'])
-      .eq('status','active')
-      .eq('payment_status','paid')
-      .lte('starts_at',now)
-      .gte('ends_at',now)
-      .order('starts_at',{ascending:false});
-
-    if(adError)throw adError;
-
-    const valid=(ads||[]).filter(ad=>ad.image_url);
-    const sidebarAd=valid.find(ad=>ad.placement==='sidebar');
-    const footerAd=valid.find(ad=>ad.placement==='homepage_banner');
-
-    if(!document.getElementById('roAdLightbox')){
-      const modal=document.createElement('div');
-      modal.id='roAdLightbox';
-      modal.className='ro-ad-lightbox';
-      modal.hidden=true;
-      modal.setAttribute('role','dialog');
-      modal.setAttribute('aria-modal','true');
-      modal.setAttribute('aria-label','Tampilan iklan');
-      modal.innerHTML=`
-        <div class="ro-ad-lightbox-panel">
-          <button type="button" class="ro-ad-close" aria-label="Tutup">×</button>
-          <img class="ro-ad-large-image" alt="Banner iklan">
-          <div class="ro-ad-lightbox-actions">
-            <a class="ro-ad-visit" target="_blank" rel="noopener noreferrer sponsored" hidden>Kunjungi Iklan ↗</a>
-          </div>
-        </div>`;
-      document.body.appendChild(modal);
-      const close=()=>{modal.hidden=true;document.body.classList.remove('ro-ad-modal-open');};
-      modal.querySelector('.ro-ad-close').addEventListener('click',close);
-      modal.addEventListener('click',e=>{if(e.target===modal)close();});
-      document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)close();});
-    }
-
-    const modal=document.getElementById('roAdLightbox');
-    const openAd=ad=>{
-      const img=modal.querySelector('.ro-ad-large-image');
-      const visit=modal.querySelector('.ro-ad-visit');
-      img.src=ad.image_url;
-      img.alt=ad.title||'Banner iklan RUANG OPINI';
-      let target='';
-      try{
-        const u=new URL(String(ad.target_url||'').trim());
-        if(['http:','https:'].includes(u.protocol))target=u.href;
-      }catch(_){/* URL opsional. */}
-      if(target){visit.href=target;visit.hidden=false;}
-      else{visit.removeAttribute('href');visit.hidden=true;}
-      modal.hidden=false;
-      document.body.classList.add('ro-ad-modal-open');
-      modal.querySelector('.ro-ad-close').focus();
-    };
-
-    const renderAd=(ad,slot,kind)=>{
-      if(!ad||!slot)return;
-      const title=RO.esc(ad.title||'Mitra RUANG OPINI');
-      const wrapper=document.createElement('section');
-      wrapper.className=`ro-live-ad ro-live-ad-${kind}`;
-      wrapper.innerHTML=`<span class="ro-live-ad-label">IKLAN · RUANG KEMITRAAN</span><button type="button" class="ro-live-ad-open" aria-label="Lihat iklan ${title}"><img class="ro-live-ad-image" src="${RO.esc(ad.image_url)}" alt="${title}" loading="lazy"><strong>${title}</strong></button>`;
-      wrapper.querySelector('.ro-live-ad-open').addEventListener('click',()=>openAd(ad));
-      if(kind==='sidebar'){
-        slot.insertAdjacentElement('afterend',wrapper);
-      }else{
-        slot.innerHTML='';
-        slot.appendChild(wrapper);
-        slot.classList.add('has-live-ad');
-      }
-    };
-
-    renderAd(sidebarAd,sidebarAnchor,'sidebar');
-    renderAd(footerAd,footerSlot,'homepage');
-
-    if(!document.getElementById('roAdStyle')){
-      const style=document.createElement('style');
-      style.id='roAdStyle';
-      style.textContent=`
-        .ro-live-ad{box-sizing:border-box;width:100%;margin:16px 0;padding:12px;border:1px solid #e5e9ee;background:#fff;border-radius:8px;display:flex;flex-direction:column;gap:9px}
-        .ro-live-ad-label{font-size:9px;letter-spacing:.13em;font-weight:800;color:#a77b35}
-        .ro-live-ad-open{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding:0;border:0;background:transparent;text-align:left;color:inherit;cursor:pointer}
-        .ro-live-ad-image{display:block;width:auto;max-width:100%;height:auto;max-height:220px;object-fit:contain;border-radius:4px}
-        .ro-live-ad-open strong{align-self:flex-start;font-size:12px;line-height:1.45}
-        .ro-live-ad-homepage .ro-live-ad-image{max-height:280px}
-        .ad-placeholder.has-live-ad{display:block}
-        .ro-ad-lightbox[hidden]{display:none!important}
-        .ro-ad-lightbox{position:fixed;z-index:99999;inset:0;background:rgba(5,18,32,.88);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box}
-        .ro-ad-lightbox-panel{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:min(94vw,900px);max-height:94vh;padding:48px 16px 18px;background:#fff;border-radius:12px;box-sizing:border-box;overflow:auto}
-        .ro-ad-close{position:absolute;top:8px;right:10px;width:38px;height:38px;border:0;border-radius:50%;background:#edf1f5;color:#102f50;font-size:28px;line-height:1;cursor:pointer}
-        .ro-ad-large-image{display:block;max-width:100%;max-height:72vh;width:auto;height:auto;object-fit:contain}
-        .ro-ad-lightbox-actions{display:flex;justify-content:center;width:100%}
-        .ro-ad-visit{padding:11px 18px;border-radius:6px;background:#d98222;color:#fff;text-decoration:none;font-size:13px;font-weight:700}
-        body.ro-ad-modal-open{overflow:hidden}
-        @media(max-width:600px){.ro-live-ad-image{max-height:180px}.ro-ad-lightbox{padding:10px}.ro-ad-lightbox-panel{max-width:96vw;padding:46px 10px 14px}.ro-ad-large-image{max-height:76vh}}
-      `;
-      document.head.appendChild(style);
-    }
-  }catch(e){
-    console.warn('Iklan beranda tidak dapat dimuat:',e?.message||e);
-  }
+    const ads=await getLiveAds();
+    window.__roLiveAds=ads.filter(a=>a.image_url);
+    const byPlacement=p=>window.__roLiveAds.find(a=>a.placement===p);
+    const sidebar=byPlacement('sidebar');
+    const homepage=byPlacement('homepage_banner');
+    const mobile=byPlacement('mobile_banner');
+    const sideSlot=RO.$('#adSidebarSlot');
+    const homeSlot=RO.$('#adHomepageSlot');
+    const mobileSlot=RO.$('#adMobileSlot');
+    if(sidebar&&sideSlot){sideSlot.innerHTML=renderAdCard(sidebar);sideSlot.querySelector('.ro-ad-click').dataset.adId=sidebar.id;}
+    if(homepage&&homeSlot){homeSlot.innerHTML=renderAdCard(homepage);homeSlot.querySelector('.ro-ad-click').dataset.adId=homepage.id;}
+    if(mobile&&mobileSlot){mobileSlot.innerHTML=renderAdCard(mobile);mobileSlot.querySelector('.ro-ad-click').dataset.adId=mobile.id;}
+    bindAdClicks(document);
+  }catch(e){console.warn('Iklan beranda tidak dapat dimuat:',e?.message||e);}
 })();

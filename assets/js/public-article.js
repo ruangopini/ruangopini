@@ -1,1 +1,75 @@
-(async()=>{const id=new URLSearchParams(location.search).get('id'),host=RO.$('#articleDetail'),related=RO.$('#relatedNews');if(!id){host.innerHTML='<div class="empty-state"><strong>Artikel tidak ditemukan.</strong><p>Silakan kembali ke arsip berita.</p></div>';return;}const {data,error}=await RO.client?.from('articles').select('id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at').eq('id',id).eq('status','published').maybeSingle()||{data:null,error:new Error('Supabase belum dikonfigurasi')};if(error||!data){RO.showConfigMessage(host);return;}document.title=`${data.title} — RUANG OPINI`;const sources=Array.isArray(data.source_urls)?data.source_urls.filter(s=>/^https:\/\//i.test(String(s))):[];host.innerHTML=`<header class="article-head"><span class="tag">${RO.esc(data.category)}</span><h1>${RO.esc(data.title)}</h1><p class="article-dek">${RO.esc(data.excerpt||'')}</p><div class="meta">${RO.esc(data.author_name||'Redaksi RUANG OPINI')} · ${RO.fmtDate(data.published_at)}${data.location?' · '+RO.esc(data.location):''}</div></header><img class="article-cover" src="${RO.esc(data.cover_image||'assets/img/hero-education.svg')}" alt="${RO.esc(data.title)}"><div class="article-body-layout"><div class="article-body">${RO.plainParagraphs(data.body)}${sources.length?`<div class="source-list"><b>Sumber dan referensi</b>${sources.map(s=>`<a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">${RO.esc(s)}</a>`).join('')}</div>`:''}<p class="editorial-disclaimer">Catatan redaksi: artikel ini diterbitkan setelah melalui proses editorial RUANG OPINI. Koreksi dan hak jawab dapat disampaikan kepada redaksi.</p></div><aside class="article-side"><b>RUANG OPINI</b><p>Suara Pendidikan Indonesia</p><a href="kirim-berita.html">Kirim informasi →</a></aside></div>`;const {data:more}=await RO.articles(4);related.innerHTML=(more||[]).filter(x=>x.id!==id).slice(0,3).map(RO.card).join('');})();
+
+function ensureAdLightbox(){
+  if(document.getElementById('roAdLightbox')) return;
+  const style=document.createElement('style');
+  style.id='roAdLightboxStyle';
+  style.textContent=`
+    .ro-ad-card{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid #e5e7eb;background:#fff;border-radius:10px}
+    .ro-ad-card img{display:block;max-width:100%;height:auto;max-height:260px;object-fit:contain;margin:auto;border-radius:6px}
+    .ro-ad-card button{cursor:pointer;border:0;border-radius:6px;padding:9px 12px;background:#102f50;color:#fff;font-weight:700}
+    .ro-ad-card .ro-ad-label{font-size:10px;letter-spacing:.12em;color:#9a6b24;font-weight:800}
+    .ro-ad-lightbox{position:fixed;inset:0;z-index:99999;background:rgba(5,18,32,.88);display:flex;align-items:center;justify-content:center;padding:18px}
+    .ro-ad-lightbox[hidden]{display:none}
+    .ro-ad-lightbox-panel{position:relative;max-width:min(94vw,900px);max-height:92vh;background:#fff;border-radius:12px;padding:18px;display:flex;flex-direction:column;align-items:center;gap:14px}
+    .ro-ad-lightbox-panel img{max-width:100%;max-height:72vh;width:auto;height:auto;object-fit:contain}
+    .ro-ad-lightbox-close{position:absolute;right:8px;top:8px;width:38px;height:38px;border-radius:50%;border:0;background:#102f50;color:#fff;font-size:24px;cursor:pointer}
+    .ro-ad-lightbox-visit{display:inline-block;background:#df8b25;color:#fff;text-decoration:none;padding:11px 18px;border-radius:6px;font-weight:800}
+    .ro-ad-click{cursor:zoom-in;border:0;background:transparent;padding:0;width:100%;display:block}
+    .ro-mobile-ad{display:none}
+    @media(max-width:600px){.ro-mobile-ad{display:block;position:relative;margin:12px auto;max-width:100%}.ro-mobile-ad .ro-ad-card img{max-height:100px}}
+  `;
+  document.head.appendChild(style);
+  const box=document.createElement('div');
+  box.id='roAdLightbox';box.className='ro-ad-lightbox';box.hidden=true;
+  box.innerHTML=`<div class="ro-ad-lightbox-panel" role="dialog" aria-modal="true" aria-label="Iklan"><button class="ro-ad-lightbox-close" type="button" aria-label="Tutup">×</button><img alt=""><strong class="ro-ad-lightbox-title"></strong><a class="ro-ad-lightbox-visit" hidden target="_blank" rel="noopener noreferrer sponsored">Kunjungi Iklan ↗</a></div>`;
+  document.body.appendChild(box);
+  const close=()=>{box.hidden=true;box.querySelector('img').removeAttribute('src');};
+  box.querySelector('.ro-ad-lightbox-close').addEventListener('click',close);
+  box.addEventListener('click',e=>{if(e.target===box)close();});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!box.hidden)close();});
+}
+function showAdLightbox(ad){
+  ensureAdLightbox();
+  const box=document.getElementById('roAdLightbox');
+  const img=box.querySelector('img');
+  img.src=ad.image_url;img.alt=ad.title||'Iklan RUANG OPINI';
+  box.querySelector('.ro-ad-lightbox-title').textContent=ad.title||'Iklan';
+  const visit=box.querySelector('.ro-ad-lightbox-visit');
+  let target='';
+  try{const u=new URL(String(ad.target_url||'').trim());if(['http:','https:'].includes(u.protocol))target=u.href;}catch(_){}
+  visit.hidden=!target;
+  if(target)visit.href=target;else visit.removeAttribute('href');
+  box.hidden=false;
+}
+async function getLiveAds(){
+  if(!RO.client)return [];
+  const now=new Date().toISOString();
+  const {data,error}=await RO.client.from('ads')
+    .select('id,title,image_url,target_url,placement,starts_at,ends_at,status,payment_status')
+    .eq('status','active').eq('payment_status','paid')
+    .lte('starts_at',now).gte('ends_at',now)
+    .order('starts_at',{ascending:false});
+  if(error)throw error;
+  return data||[];
+}
+function renderAdCard(ad,extraClass=''){
+  const title=String(ad.title||'Iklan RUANG OPINI');
+  return `<div class="ro-ad-card ${extraClass}"><span class="ro-ad-label">IKLAN · RUANG KEMITRAAN</span><button class="ro-ad-click" type="button" aria-label="Lihat iklan ${RO.esc(title)}"><img src="${RO.esc(ad.image_url)}" alt="${RO.esc(title)}" loading="lazy"></button><strong>${RO.esc(title)}</strong></div>`;
+}
+function bindAdClicks(root=document){
+  root.querySelectorAll('.ro-ad-click').forEach(btn=>{
+    if(btn.dataset.bound)return;btn.dataset.bound='1';
+    btn.addEventListener('click',()=>{
+      const id=btn.dataset.adId;
+      const ad=window.__roLiveAds?.find(x=>String(x.id)===String(id));
+      if(ad)showAdLightbox(ad);
+    });
+  });
+}
+
+(async()=>{const id=new URLSearchParams(location.search).get('id'),host=RO.$('#articleDetail'),related=RO.$('#relatedNews');if(!id){host.innerHTML='<div class="empty-state"><strong>Artikel tidak ditemukan.</strong><p>Silakan kembali ke arsip berita.</p></div>';return;}const {data,error}=await RO.client?.from('articles').select('id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at').eq('id',id).eq('status','published').maybeSingle()||{data:null,error:new Error('Supabase belum dikonfigurasi')};if(error||!data){RO.showConfigMessage(host);return;}document.title=`${data.title} — RUANG OPINI`;const sources=Array.isArray(data.source_urls)?data.source_urls.filter(s=>/^https:\/\//i.test(String(s))):[];host.innerHTML=`<header class="article-head"><span class="tag">${RO.esc(data.category)}</span><h1>${RO.esc(data.title)}</h1><p class="article-dek">${RO.esc(data.excerpt||'')}</p><div class="meta">${RO.esc(data.author_name||'Redaksi RUANG OPINI')} · ${RO.fmtDate(data.published_at)}${data.location?' · '+RO.esc(data.location):''}</div></header><img class="article-cover" src="${RO.esc(data.cover_image||'assets/img/hero-education.svg')}" alt="${RO.esc(data.title)}"><div class="article-body-layout"><div class="article-body">${(()=>{const html=RO.plainParagraphs(data.body);const slot='<div id="adInArticleSlot" class="article-ad-slot"></div>';const parts=html.split(/(<\/p>)/i);if(parts.length>2){parts.splice(2,0,slot);}else{parts.push(slot);}return parts.join('');})()}${sources.length?`<div class="source-list"><b>Sumber dan referensi</b>${sources.map(s=>`<a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">${RO.esc(s)}</a>`).join('')}</div>`:''}<p class="editorial-disclaimer">Catatan redaksi: artikel ini diterbitkan setelah melalui proses editorial RUANG OPINI. Koreksi dan hak jawab dapat disampaikan kepada redaksi.</p></div><aside class="article-side"><b>RUANG OPINI</b><p>Suara Pendidikan Indonesia</p><a href="kirim-berita.html">Kirim informasi →</a></aside></div>`;if(RO.client){try{
+const ads=await getLiveAds();
+const ad=ads.find(a=>a.placement==='in_article'&&a.image_url);
+if(ad){window.__roLiveAds=ads;const slot=document.getElementById('adInArticleSlot');if(slot){slot.innerHTML=renderAdCard(ad);slot.querySelector('.ro-ad-click').dataset.adId=ad.id;bindAdClicks(slot);}}
+}catch(e){console.warn('Iklan artikel tidak dapat dimuat:',e?.message||e);}}
+const {data:more}=await RO.articles(4);related.innerHTML=(more||[]).filter(x=>x.id!==id).slice(0,3).map(RO.card).join('');})();
