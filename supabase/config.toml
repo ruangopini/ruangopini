@@ -1,1 +1,2 @@
-
+[functions.comment-submit]
+verify_jwt = false
