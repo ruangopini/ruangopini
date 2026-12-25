@@ -8,7 +8,7 @@
   const $=RO.$,$$=RO.$$;
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],
-    aiRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:2
+    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:2
   };
 
   const loginScreen=$('#loginScreen'),app=$('#adminApp'),alertBox=$('#adminAlert');
@@ -1114,6 +1114,12 @@
     await loadAI();
   }
 
+  function isQuotaTestRun(run){
+    const topic=String(run?.topic||'').trim().toUpperCase();
+    return topic.startsWith('UJI SISTEM KUOTA') ||
+      topic.startsWith('PENGUJIAN TRANSAKSI KUOTA');
+  }
+
   function renderAiRuns(rows){
     const canManage=state.profile?.role==='super_admin'||
       state.profile?.role==='editor';
@@ -1213,6 +1219,42 @@
       </div>
     `;
 
+    let testHost=document.getElementById('aiQuotaTestHistory');
+    if(!testHost){
+      const mainHost=$('#aiRunTable');
+      if(mainHost){
+        testHost=document.createElement('div');
+        testHost.id='aiQuotaTestHistory';
+        mainHost.insertAdjacentElement('afterend',testHost);
+      }
+    }
+    if(testHost){
+      testHost.innerHTML=`
+        <section class="ai-quota-test-history" style="margin-top:18px;padding:14px;border:1px solid #e5e9ef;border-radius:10px;background:#fafbfd">
+          <h3 style="margin:0 0 6px">Riwayat pengujian sistem kuota</h3>
+          <p class="helper-note">Catatan uji teknis ditampilkan terpisah dan tidak masuk antrean artikel produksi.</p>
+          ${state.aiTestRuns.length?`
+            <div class="ai-runs-table-wrap">
+              <table class="data-table">
+                <thead><tr><th>Topik pengujian</th><th>Status</th><th>Waktu</th><th>Tindakan</th></tr></thead>
+                <tbody>${state.aiTestRuns.map(r=>`
+                  <tr>
+                    <td><strong>${RO.esc(r.topic||'Uji sistem kuota')}</strong>${r.error_message?`<small class="form-message error">${RO.esc(r.error_message)}</small>`:''}</td>
+                    <td>${pill(r.status)}</td>
+                    <td>${date(r.created_at)}</td>
+                    <td><button type="button" class="tiny-button" data-delete-ai-test="${RO.esc(r.id)}">Hapus</button></td>
+                  </tr>
+                `).join('')}</tbody>
+              </table>
+            </div>
+          `:'<div class="empty-state">Belum ada riwayat pengujian kuota.</div>'}
+        </section>
+      `;
+      testHost.querySelectorAll('[data-delete-ai-test]').forEach(b=>
+        b.addEventListener('click',()=>deleteAiRun(b.dataset.deleteAiTest))
+      );
+    }
+
     renderEditorialQueue();
 
     $('#deleteAllAiRuns')?.addEventListener('click',deleteAllAiRuns);
@@ -1270,7 +1312,7 @@
       return reportError(new Error('Hanya Super Admin yang dapat menghapus riwayat AI.'));
     }
 
-    const run=state.aiRuns.find(r=>String(r.id)===String(id));
+    const run=[...state.aiRuns,...state.aiTestRuns].find(r=>String(r.id)===String(id));
 
     if(!run)return alertMsg('Riwayat tidak ditemukan. Muat ulang daftar.');
 
@@ -1644,7 +1686,9 @@
       }
 
       state.staff=staff.data||[];
-      state.aiRuns=runs.data||[];
+      const allRuns=runs.data||[];
+      state.aiTestRuns=allRuns.filter(isQuotaTestRun);
+      state.aiRuns=allRuns.filter(run=>!isQuotaTestRun(run));
 
       state.aiTodayCount=counterResult.error
         ?(countResult.count||0)
