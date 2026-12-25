@@ -2077,33 +2077,120 @@
     loadAds();
   }
 
-  $('#newAdButton').addEventListener('click',()=>
-    $('#adEditor').hidden=false
-  );
+  const adForm=$('#adForm');
+  const adBannerFile=$('#adBannerFile');
+  const adBannerPreviewWrap=$('#adBannerPreviewWrap');
+  const adBannerPreview=$('#adBannerPreview');
 
-  $('#adForm').addEventListener('submit',async e=>{
+  function resetAdBanner(){
+    if(adBannerFile)adBannerFile.value='';
+    if(adBannerPreview)adBannerPreview.removeAttribute('src');
+    if(adBannerPreviewWrap)adBannerPreviewWrap.hidden=true;
+  }
+
+  adBannerFile?.addEventListener('change',()=>{
+    const file=adBannerFile.files?.[0];
+    if(!file){resetAdBanner();return;}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+      resetAdBanner();
+      setMessage($('#adMessage'),'Format banner harus JPG, PNG, atau WEBP.','error');
+      return;
+    }
+    if(file.size>10*1024*1024){
+      resetAdBanner();
+      setMessage($('#adMessage'),'Ukuran banner maksimal 10 MB.','error');
+      return;
+    }
+    adBannerPreview.src=URL.createObjectURL(file);
+    adBannerPreviewWrap.hidden=false;
+    setMessage($('#adMessage'),'Banner dipilih. Gambar akan diunggah saat iklan disimpan.','success');
+  });
+
+  $('#newAdButton').addEventListener('click',()=>{
+    adForm.reset();
+    resetAdBanner();
+    setMessage($('#adMessage'),'');
+    $('#adEditor').hidden=false;
+  });
+
+  adForm.addEventListener('submit',async e=>{
     e.preventDefault();
 
-    const v=Object.fromEntries(new FormData(e.currentTarget).entries());
+    const form=e.currentTarget;
+    const v=Object.fromEntries(new FormData(form).entries());
+    const file=adBannerFile?.files?.[0]||null;
+    const submitButton=form.querySelector('button[type="submit"]');
+    let uploadedPath=null;
+
+    if(!file){
+      setMessage($('#adMessage'),'Pilih gambar banner terlebih dahulu.','error');
+      return;
+    }
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){
+      setMessage($('#adMessage'),'Format banner harus JPG, PNG, atau WEBP.','error');
+      return;
+    }
+    if(file.size>10*1024*1024){
+      setMessage($('#adMessage'),'Ukuran banner maksimal 10 MB.','error');
+      return;
+    }
+    if(new Date(v.ends_at+'T00:00:00')<new Date(v.starts_at+'T00:00:00')){
+      setMessage($('#adMessage'),'Tanggal berakhir tidak boleh sebelum tanggal mulai.','error');
+      return;
+    }
+
+    if(submitButton){submitButton.disabled=true;submitButton.textContent='Mengunggah banner…';}
+    setMessage($('#adMessage'),'Mengunggah banner ke Supabase Storage…');
 
     try{
+      const safeName=file.name.toLowerCase().replace(/[^a-z0-9._-]/g,'-');
+      uploadedPath=`ads/banners/${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}-${safeName}`;
+      const {error:uploadError}=await RO.client.storage
+        .from('ruang-opini-media')
+        .upload(uploadedPath,file,{
+          upsert:false,
+          contentType:file.type,
+          cacheControl:'3600'
+        });
+      if(uploadError)throw new Error(`Upload banner gagal: ${uploadError.message}`);
+
+      const {data:urlData}=RO.client.storage
+        .from('ruang-opini-media').getPublicUrl(uploadedPath);
+      if(!urlData?.publicUrl)throw new Error('Banner terunggah, tetapi URL publik tidak dapat dibuat.');
+
+      const {banner_file,...adFields}=v;
       const {error}=await RO.client.from('ads').insert({
-        ...v,
+        ...adFields,
+        image_url:urlData.publicUrl,
         starts_at:new Date(v.starts_at+'T00:00:00+07:00').toISOString(),
         ends_at:new Date(v.ends_at+'T23:59:59+07:00').toISOString(),
         status:'pending'
       });
-
       if(error)throw error;
 
-      $('#adEditor').hidden=true;
-      e.currentTarget.reset();
+      await audit('ad_created','ad',null,{
+        title:v.title,
+        placement:v.placement,
+        image_url:urlData.publicUrl,
+        storage_path:uploadedPath
+      });
 
-      alertMsg('Iklan disimpan. Iklan hanya dapat tayang setelah status dan pembayaran disetujui.');
-      loadAds();
+      $('#adEditor').hidden=true;
+      form.reset();
+      resetAdBanner();
+      alertMsg('Iklan tersimpan dan banner berhasil diunggah. Iklan hanya dapat tayang setelah status dan pembayaran disetujui.');
+      await loadAds();
 
     }catch(err){
-      setMessage($('#adMessage'),err.message,'error');
+      setMessage($('#adMessage'),err.message||'Gagal menyimpan iklan.','error');
+      // Jika penyimpanan data iklan gagal setelah upload, hapus file yatim bila memungkinkan.
+      if(uploadedPath){
+        const {error:removeError}=await RO.client.storage
+          .from('ruang-opini-media').remove([uploadedPath]);
+        if(removeError)console.warn('Pembersihan banner gagal:',removeError.message);
+      }
+    }finally{
+      if(submitButton){submitButton.disabled=false;submitButton.textContent='Simpan iklan';}
     }
   });
 
