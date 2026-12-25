@@ -104,7 +104,7 @@
     if(name==='submissions')loadSubmissions();
     if(name==='ai')loadAI();
     if(name==='comments')loadComments();
-    if(name==='ads')loadAds();
+    if(name==='ads'){loadAds();loadAdInquiries();}
     if(name==='media')loadMedia();
     if(name==='pages')loadPages();
     if(name==='taxonomy')loadTaxonomy();
@@ -2054,6 +2054,53 @@
       reportError(e);
     }
   }
+
+  async function loadAdInquiries(){
+    const host=$('#adInquiryAdminTable');
+    if(!host)return;
+    host.textContent='Memuat permohonan…';
+    try{
+      const {data,error}=await RO.client.from('ad_inquiries')
+        .select('id,advertiser_name,organization_name,whatsapp,email,title,placement,requested_start,requested_end,image_url,target_url,status,created_at')
+        .order('created_at',{ascending:false});
+      if(error)throw error;
+      const rows=data||[];
+      if(!rows.length){
+        host.innerHTML='<p class="helper-note">Belum ada permohonan iklan masuk.</p>';
+        return;
+      }
+      host.innerHTML=`<div class="table-scroll"><table class="data-table">
+        <thead><tr><th>Pemesan</th><th>Kontak</th><th>Promosi / Banner</th><th>Posisi</th><th>Periode</th><th>Status</th></tr></thead>
+        <tbody>${rows.map(x=>`<tr>
+          <td><strong>${RO.esc(x.advertiser_name)}</strong><br><small>${RO.esc(x.organization_name||'')}</small></td>
+          <td><a href="https://wa.me/${RO.esc(String(x.whatsapp||'').replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp ${RO.esc(x.whatsapp||'')} ↗</a><br><small>${RO.esc(x.email||'')}</small></td>
+          <td><strong>${RO.esc(x.title)}</strong><br><a href="${RO.esc(x.image_url)}" target="_blank" rel="noopener">Lihat banner ↗</a>${x.target_url?`<br><a href="${RO.esc(x.target_url)}" target="_blank" rel="noopener">URL tujuan ↗</a>`:''}</td>
+          <td>${RO.esc(x.placement)}</td>
+          <td>${RO.esc(x.requested_start)} – ${RO.esc(x.requested_end)}</td>
+          <td><select class="status-select" data-inquiry-status="${RO.esc(x.id)}">
+            <option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option>
+            <option value="approved">Disetujui</option><option value="rejected">Ditolak</option>
+          </select></td>
+        </tr>`).join('')}</tbody></table></div>`;
+      $$('[data-inquiry-status]').forEach(sel=>{
+        const row=rows.find(x=>String(x.id)===sel.dataset.inquiryStatus);
+        sel.value=row?.status||'pending';
+        sel.addEventListener('change',async()=>{
+          sel.disabled=true;
+          const {error:updateError}=await RO.client.from('ad_inquiries')
+            .update({status:sel.value}).eq('id',sel.dataset.inquiryStatus);
+          sel.disabled=false;
+          if(updateError){reportError(updateError);sel.value=row?.status||'pending';}
+          else{row.status=sel.value;alertMsg('Status permohonan diperbarui.');}
+        });
+      });
+    }catch(e){
+      host.innerHTML=`<p class="form-message error">Gagal memuat permohonan iklan: ${RO.esc(e.message||String(e))}</p>`;
+      reportError(e);
+    }
+  }
+
+  $('#refreshAdInquiries')?.addEventListener('click',loadAdInquiries);
 
   async function updateAd(id,patch){
     const current=state.ads.find(x=>x.id===id);
