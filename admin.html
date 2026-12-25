@@ -146,7 +146,16 @@
             <label>Penulis<input name="author_name" maxlength="120" value="Redaksi RUANG OPINI"></label>
           </div>
           <label>Ringkasan / dek<input name="excerpt" maxlength="320"></label>
-          <label>URL foto sampul<input name="cover_image" type="url" placeholder="https://..."></label>
+          <label>Upload gambar sampul
+            <input name="cover_image_file" id="articleCoverFile" type="file"
+              accept="image/jpeg,image/png,image/webp">
+            <small class="helper-note">Format JPG, PNG, atau WEBP. Maksimal 10 MB. Gambar akan disimpan ke pustaka media RUANG OPINI.</small>
+          </label>
+          <div id="articleCoverPreviewWrap" hidden style="margin:8px 0 14px">
+            <img id="articleCoverPreview" alt="Pratinjau gambar sampul"
+              style="display:block;width:100%;max-width:420px;max-height:240px;object-fit:cover;border-radius:12px;border:1px solid #dbe2e8">
+            <button type="button" class="button button-outline" id="removeArticleCover" style="margin-top:8px">Hapus gambar pilihan</button>
+          </div>
           <label>Lokasi (opsional)<input name="location" maxlength="160"></label>
           <label>Isi artikel *<textarea name="body" rows="12" required></textarea></label>
           <label>Sumber / referensi (satu URL per baris)<textarea name="source_urls" rows="3" placeholder="https://sumber-resmi.go.id"></textarea></label>
