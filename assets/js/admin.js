@@ -112,7 +112,7 @@
     if(name==='taxonomy')loadTaxonomy();
     if(name==='users')loadUsers();
     if(name==='settings')loadSettings();
-    if(name==='audit'){loadAudit();loadAuditRetentionSettings();}
+    if(name==='audit')loadAudit();
   }
 
   $$('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
@@ -508,6 +508,91 @@
   const articleModal=$('#articleEditor');
   const articleForm=$('#articleForm');
 
+  function setArticleLocationMessage(text,type=''){
+    const node=$('#articleLocationMessage');
+    if(!node)return;
+    node.textContent=text;
+    node.className='article-location-message helper-note'+(type?' '+type:'');
+  }
+
+  async function detectArticleLocation(options={}){
+    const auto=options.auto===true;
+    const locationInput=articleForm?.elements.namedItem('location');
+    const button=$('#detectArticleLocation');
+    const title=String(articleForm?.elements.namedItem('title')?.value||'').trim();
+    const body=String(articleForm?.elements.namedItem('body')?.value||'').trim();
+    const sourceText=String(articleForm?.elements.namedItem('source_urls')?.value||'');
+    const sourceUrls=sourceText.split(/\r?\n/).map(x=>x.trim()).filter(x=>/^https:\/\//i.test(x));
+
+    if(!locationInput)return;
+    if(locationInput.value.trim()&&!auto){
+      const replace=confirm('Kolom lokasi sudah berisi data. Apakah Anda ingin meminta AI mendeteksi ulang dan menggantinya bila ada bukti yang lebih kuat?');
+      if(!replace)return;
+    }
+    if(locationInput.value.trim()&&auto)return;
+    if(auto&&articleForm.dataset.locationDetectAttempted==='1')return;
+    if(!title||!body){
+      if(!auto)setArticleLocationMessage('Isi judul dan artikel terlebih dahulu sebelum mendeteksi lokasi.','error');
+      return;
+    }
+    if(sourceUrls.length===0){
+      if(!auto)setArticleLocationMessage('Tambahkan minimal satu URL sumber HTTPS agar lokasi dapat diperiksa berdasarkan bukti sumber.','error');
+      return;
+    }
+    if(auto)articleForm.dataset.locationDetectAttempted='1';
+    if(button){button.disabled=true;button.textContent='Mendeteksi…';}
+    setArticleLocationMessage('AI sedang membaca sumber dan mencocokkan nama wilayah dengan data administrasi Indonesia.','pending');
+
+    try{
+      const {data:sessionData,error:sessionError}=await RO.client.auth.getSession();
+      if(sessionError)throw sessionError;
+      const accessToken=sessionData.session?.access_token;
+      if(!accessToken)throw new Error('Sesi login tidak ditemukan. Silakan login kembali.');
+
+      const {data,error}=await RO.client.functions.invoke('ai-worker',{
+        body:{
+          action:'detect_location',
+          title,
+          article_text:body.slice(0,14000),
+          source_urls:sourceUrls.slice(0,10)
+        },
+        headers:{Authorization:`Bearer ${accessToken}`}
+      });
+      if(error){
+        let detail=error.message||'Deteksi lokasi gagal dipanggil.';
+        try{
+          const response=error.context;
+          if(response&&typeof response.json==='function'){
+            const responseBody=await response.json();
+            detail=responseBody.error||responseBody.message||detail;
+          }
+        }catch(_){}
+        throw new Error(detail);
+      }
+      if(!data||data.success!==true)throw new Error(data?.error||'AI tidak berhasil mendeteksi lokasi.');
+
+      if(data.location){
+        locationInput.value=data.location;
+        setArticleLocationMessage(
+          `Lokasi terdeteksi dan dicocokkan dengan data wilayah Indonesia: ${data.location}. Bukti: “${data.evidence||'tercantum dalam sumber'}”`,
+          'success'
+        );
+        await audit('article_location_detected','article',articleForm.elements.namedItem('id')?.value||null,{location:data.location});
+      }else{
+        setArticleLocationMessage(
+          data.message||'Lokasi administratif yang dapat dibuktikan tidak ditemukan. Kolom dibiarkan kosong agar AI tidak mengarang lokasi.',
+          'error'
+        );
+      }
+    }catch(error){
+      setArticleLocationMessage(error?.message||'Deteksi lokasi gagal. Anda masih dapat mengisi lokasi secara manual.','error');
+    }finally{
+      if(button){button.disabled=false;button.textContent='Deteksi lokasi AI';}
+    }
+  }
+
+  $('#detectArticleLocation')?.addEventListener('click',()=>detectArticleLocation());
+
   const coverFileInput=$('#articleCoverFile');
   const coverUrlInput=$('#articleCoverImageUrl');
   const coverPreviewWrap=$('#articleCoverPreviewWrap');
@@ -584,6 +669,8 @@
 
   $('#newArticleButton').addEventListener('click',()=>{
     articleForm.reset();
+    delete articleForm.dataset.locationDetectAttempted;
+    setArticleLocationMessage('AI akan mencari lokasi yang benar-benar disebut dalam sumber, lalu mencocokkannya dengan data wilayah Indonesia.');
     articleForm.elements.id.value='';
     resetArticleCover();
     articleForm.dataset.originalStatus='draft';
@@ -601,6 +688,8 @@
     }
 
     articleForm.reset();
+    delete articleForm.dataset.locationDetectAttempted;
+    setArticleLocationMessage('Anda dapat meminta AI memeriksa lokasi dari sumber artikel.');
     delete articleForm.dataset.sourceAiRunId;
     if(coverFileInput)coverFileInput.value='';
     articleForm.dataset.originalStatus=data.status||'draft';
@@ -1616,6 +1705,7 @@
       const location=String(parsed?.location||'').trim();
 
       articleForm.reset();
+      delete articleForm.dataset.locationDetectAttempted;
       articleForm.dataset.sourceAiRunId=String(run.id);
 
       const idField=articleForm.elements.namedItem('id');
@@ -1670,12 +1760,10 @@
       setField('excerpt',excerpt);
       setField('location',location);
       setField('body',body);
-      setField(
-        'source_urls',
-        Array.isArray(run.source_urls)
-          ?run.source_urls.join('\n')
-          :String(run.source_urls||'')
-      );
+      const detectedSourceUrls=Array.isArray(parsed?.source_urls)&&parsed.source_urls.length
+        ?parsed.source_urls
+        :(Array.isArray(run.source_urls)?run.source_urls:[]);
+      setField('source_urls',detectedSourceUrls.join('\n'));
 
       const heading=$('#articleFormTitle');
       if(heading)heading.textContent='Periksa draf dari AI';
@@ -1695,6 +1783,10 @@
       }
 
       articleModal.scrollIntoView({behavior:'smooth',block:'start'});
+
+      // Bila Editor AI belum mengirim lokasi, deteksi dari sumber berjalan otomatis
+      // di latar modal tanpa menghalangi editor memeriksa atau mengubah naskah.
+      if(!location)void detectArticleLocation({auto:true});
 
       const titleInput=articleForm.elements.namedItem('title');
       if(titleInput)titleInput.focus({preventScroll:true});
@@ -2997,160 +3089,45 @@
   // LOG AKTIVITAS
   // =========================================================
 
-  let auditRows=[];
-  let auditTotalCount=0;
-
-  function isImportantAudit(row){
-    const action=String(row.action||'').toLowerCase();
-    const entity=String(row.entity_type||'').toLowerCase();
-    return action.includes('settings')||action==='media_deleted'||
-      entity==='site_settings'||entity==='audit_log_retention_settings';
-  }
-
-  function auditTimestamp(value){
-    if(!value)return '—';
-    const d=new Date(value);
-    if(Number.isNaN(d.getTime()))return '—';
-    return new Intl.DateTimeFormat('id-ID',{
-      dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'
-    }).format(d);
-  }
-
-  function renderAudit(){
+  async function loadAudit(){
     const host=$('#auditTable');
-    if(!host)return;
-    const term=String($('#auditSearch')?.value||'').trim().toLowerCase();
-    const category=$('#auditCategoryFilter')?.value||'all';
-    const rows=auditRows.filter(row=>{
-      const important=isImportantAudit(row);
-      if(category==='important'&&!important)return false;
-      if(category==='general'&&important)return false;
-      if(!term)return true;
-      const haystack=[row.actor_id,row.action,row.entity_type,row.entity_id,
-        JSON.stringify(row.details||{})].join(' ').toLowerCase();
-      return haystack.includes(term);
-    });
 
-    const countNode=$('#auditLogCount');
-    if(countNode){
-      countNode.textContent=`Menampilkan ${rows.length} dari ${auditRows.length} catatan terbaru · Total di database: ${auditTotalCount}`;
+    const {data,error}=await RO.client.from('audit_logs')
+      .select('action,entity_type,entity_id,details,created_at,actor_id')
+      .order('created_at',{ascending:false}).limit(100);
+
+    if(error){
+      host.textContent=error.message;
+      return;
     }
 
     host.innerHTML=`
       <table class="data-table">
-        <thead><tr><th>Waktu (WIB)</th><th>Pengguna</th><th>Kategori</th><th>Aksi</th><th>Objek</th><th>Detail</th></tr></thead>
+        <thead>
+          <tr>
+            <th>Waktu</th><th>Pengguna</th><th>Aksi</th>
+            <th>Objek</th><th>Detail</th>
+          </tr>
+        </thead>
         <tbody>
-          ${rows.map(row=>{
-            const details=JSON.stringify(row.details||{},null,2);
-            const actor=String(row.actor_id||'—');
-            return `<tr>
-              <td>${RO.esc(auditTimestamp(row.created_at))}</td>
-              <td title="${RO.esc(actor)}">${RO.esc(actor==='—'?actor:actor.slice(0,8)+'…')}</td>
-              <td><span class="status-pill ${isImportantAudit(row)?'approved':'active'}">${isImportantAudit(row)?'Penting':'Umum'}</span></td>
-              <td>${RO.esc(row.action||'—')}</td>
-              <td>${RO.esc(row.entity_type||'')}${row.entity_id?`<small class="audit-object-id">${RO.esc(row.entity_id)}</small>`:''}</td>
-              <td><details class="audit-detail"><summary>Lihat detail</summary><pre>${RO.esc(details)}</pre></details></td>
-            </tr>`;
-          }).join('')||'<tr><td colspan="6">Tidak ada aktivitas yang cocok dengan filter.</td></tr>'}
+          ${(data||[]).map(x=>`
+            <tr>
+              <td>${date(x.created_at)}</td>
+              <td>${RO.esc(x.actor_id)}</td>
+              <td>${RO.esc(x.action)}</td>
+              <td>
+                ${RO.esc(x.entity_type||'')}
+                ${RO.esc(x.entity_id||'')}
+              </td>
+              <td>${RO.esc(JSON.stringify(x.details||{}))}</td>
+            </tr>
+          `).join('')||'<tr><td colspan="5">Belum ada aktivitas.</td></tr>'}
         </tbody>
       </table>
     `;
   }
 
-  async function loadAudit(){
-    const host=$('#auditTable');
-    if(host)host.textContent='Memuat log…';
-    const {data,error,count}=await RO.client.from('audit_logs')
-      .select('action,entity_type,entity_id,details,created_at,actor_id',{count:'exact'})
-      .order('created_at',{ascending:false}).limit(200);
-    if(error){
-      if(host)host.textContent=error.message;
-      const countNode=$('#auditLogCount');if(countNode)countNode.textContent='Log tidak dapat dimuat.';
-      return;
-    }
-    auditRows=data||[];
-    auditTotalCount=Number(count||0);
-    renderAudit();
-  }
-
-  async function loadAuditRetentionSettings(){
-    const form=$('#auditRetentionForm');
-    if(!form)return;
-    const isSuperAdmin=state.profile?.role==='super_admin'&&state.profile?.is_active===true;
-    [...form.elements].forEach(element=>{element.disabled=!isSuperAdmin;});
-    if(!isSuperAdmin){
-      setMessage($('#auditRetentionMessage'),'Pengaturan retensi dan pembersihan manual hanya dapat dilakukan Super Admin. Anda tetap dapat membaca log.','');
-      return;
-    }
-
-    const {data,error}=await RO.client.from('audit_log_retention_settings')
-      .select('standard_retention_days,important_retention_days,updated_at')
-      .eq('id',1).maybeSingle();
-    if(error||!data){
-      setMessage($('#auditRetentionMessage'),`Pengaturan retensi belum dapat dibaca. Pastikan migrasi retensi log sudah dijalankan di Supabase.${error?.message?` (${error.message})`:''}`,'error');
-      return;
-    }
-    form.elements.standard_retention_days.value=String(data.standard_retention_days||90);
-    form.elements.important_retention_days.value=String(data.important_retention_days||180);
-    setMessage($('#auditRetentionMessage'),data.updated_at?`Pengaturan terakhir diperbarui ${auditTimestamp(data.updated_at)}.`:'Masa simpan awal aktif.','');
-  }
-
-  $('#auditRetentionForm')?.addEventListener('submit',async event=>{
-    event.preventDefault();
-    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
-      reportError(new Error('Hanya Super Admin aktif yang dapat mengubah masa simpan log.'));
-      return;
-    }
-    const form=event.currentTarget;
-    const standard=Number(form.elements.standard_retention_days.value);
-    const important=Number(form.elements.important_retention_days.value);
-    if(![30,60,90,180,365].includes(standard)||![90,180,365,730].includes(important)||important<standard){
-      setMessage($('#auditRetentionMessage'),'Pilihan masa simpan tidak valid. Masa simpan pengaturan dan penghapusan media harus sama atau lebih lama daripada log umum.','error');
-      return;
-    }
-    const button=$('#saveAuditRetentionButton');
-    button.disabled=true;
-    const {data,error}=await RO.client.from('audit_log_retention_settings')
-      .update({standard_retention_days:standard,important_retention_days:important,updated_at:new Date().toISOString(),updated_by:state.user.id})
-      .eq('id',1).select('id').maybeSingle();
-    button.disabled=false;
-    if(error||!data){
-      setMessage($('#auditRetentionMessage'),error?.message||'Pengaturan tidak tersimpan. Periksa izin RLS dan pastikan baris konfigurasi tersedia.','error');
-      return;
-    }
-    await audit('audit_retention_settings_updated','audit_log_retention_settings','1',{
-      standard_retention_days:standard,important_retention_days:important
-    });
-    setMessage($('#auditRetentionMessage'),'Masa simpan berhasil disimpan. Pembersihan otomatis mengikuti nilai terbaru.','success');
-    alertMsg('Pengaturan retensi log berhasil disimpan.');
-    await loadAudit();
-  });
-
-  $('#cleanupAuditNow')?.addEventListener('click',async event=>{
-    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
-      reportError(new Error('Hanya Super Admin aktif yang dapat menjalankan pembersihan log.'));
-      return;
-    }
-    if(!confirm(`Bersihkan log aktivitas yang sudah melewati masa simpan sekarang?\n\nHanya baris lama pada tabel audit_logs yang dihapus. Berita, media, komentar, iklan, data pengguna, dan arsip AI tetap aman.`))return;
-    const button=event.currentTarget;
-    button.disabled=true;button.textContent='Membersihkan…';
-    const {data,error}=await RO.client.rpc('admin_run_audit_log_cleanup');
-    button.disabled=false;button.textContent='Bersihkan log kedaluwarsa sekarang';
-    if(error){
-      reportError(new Error(`Pembersihan log gagal. Periksa migrasi, izin Super Admin, dan jadwal Supabase Cron. ${error.message}`));
-      return;
-    }
-    const removed=Number(data||0);
-    alertMsg(`Pembersihan selesai. ${removed} catatan log kedaluwarsa dihapus; data berita dan konten publik tidak disentuh.`);
-    setMessage($('#auditRetentionMessage'),`Pembersihan manual terakhir: ${auditTimestamp(new Date().toISOString())}. ${removed} catatan log dihapus.`,'success');
-    await loadAudit();
-  });
-
-  $('#auditSearch')?.addEventListener('input',renderAudit);
-  $('#auditCategoryFilter')?.addEventListener('change',renderAudit);
-  $('#refreshAudit').addEventListener('click',async()=>{
-    await Promise.all([loadAudit(),loadAuditRetentionSettings()]);
-  });
+  $('#refreshAudit').addEventListener('click',loadAudit);
 
   const topDate=$('#topDate');
 
