@@ -24,8 +24,11 @@
     <p>Gunakan akun yang telah didaftarkan dan diberi hak akses melalui Supabase Auth.</p>
     <label>Email<input type="email" name="email" autocomplete="username" required></label>
     <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
-    <button class="button button-orange" id="loginButton">Masuk ke dashboard →</button>
-    <div id="loginMessage" class="form-message" role="status"></div>
+    <button class="button button-orange" id="loginButton" type="submit">Masuk ke dashboard →</button>
+    <div style="display:flex;justify-content:flex-end;margin-top:10px">
+      <a href="reset-password.html" id="forgotPasswordLink" style="color:#245b91;font-size:13px;font-weight:700;text-decoration:none">Lupa password?</a>
+    </div>
+    <div id="loginMessage" class="form-message" role="status" aria-live="polite"></div>
     <small>Pendaftaran publik tidak tersedia. Jangan bagikan kata sandi kepada siapa pun.</small>
   </form>
   <a class="back-home" href="index.html">← Kembali ke website publik</a>
@@ -290,7 +293,7 @@
         <div><span class="eyebrow">RUANG DISKUSI</span><h2>Moderasi komentar</h2><p>Komentar publik hanya layak tampil setelah pemeriksaan redaksi.</p></div>
         <button class="button button-outline" id="refreshComments">Muat ulang</button>
       </div>
-      <div class="ai-policy-banner">Komentar publik menggunakan verifikasi penjumlahan dan pembatasan pengiriman di server. Komentar berstatus Menunggu tidak ditampilkan sebelum disetujui redaksi.</div>
+      <div class="ai-policy-banner">Form komentar publik belum diaktifkan. Sebelum menerima komentar tanpa login, pasang CAPTCHA dan rate limiting server-side untuk menekan spam dan penyalahgunaan.</div>
       <div id="commentTable" class="panel table-panel">Memuat komentar…</div>
     </section>
 
@@ -369,6 +372,44 @@
 <script src="assets/js/client.js"></script>
 <script src="assets/js/admin.js"></script>
 <script src="assets/js/submission-admin.js"></script>
+<script>
+(() => {
+  const link = document.getElementById('forgotPasswordLink');
+  const form = document.getElementById('loginForm');
+  const message = document.getElementById('loginMessage');
+  if (!link || !form || !message) return;
+  link.addEventListener('click', async (event) => {
+    event.preventDefault();
+    const emailInput = form.querySelector('input[name="email"]');
+    const email = (emailInput?.value || '').trim();
+    if (!email) {
+      message.textContent = 'Masukkan email admin terlebih dahulu, lalu klik Lupa password?';
+      emailInput?.focus();
+      return;
+    }
+    if (!window.RO?.client) {
+      message.textContent = 'Koneksi Supabase belum siap. Muat ulang halaman dan coba kembali.';
+      return;
+    }
+    link.style.pointerEvents = 'none';
+    link.style.opacity = '.6';
+    message.textContent = 'Mengirim tautan pemulihan password…';
+    try {
+      const { error } = await window.RO.client.auth.resetPasswordForEmail(email, {
+        redirectTo: 'https://ruangopini.github.io/reset-password.html'
+      });
+      if (error) throw error;
+      message.textContent = 'Jika email terdaftar, tautan pemulihan telah dikirim. Periksa Inbox dan folder Spam.';
+    } catch (error) {
+      console.error('Password recovery request failed:', error);
+      message.textContent = 'Tautan belum dapat dikirim. Periksa koneksi dan pengaturan Redirect URL Supabase, lalu coba lagi.';
+    } finally {
+      link.style.pointerEvents = '';
+      link.style.opacity = '';
+    }
+  });
+})();
+</script>
 
 </body>
 </html>
