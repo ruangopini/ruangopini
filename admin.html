@@ -435,6 +435,20 @@
           <p id="userProfileMessage" class="form-message"></p>
         </form>
       </div>
+      <div class="panel ai-central-panel">
+        <div class="panel-head"><div><span class="eyebrow">PENGELOLAAN TERPUSAT</span><h3>Daftar seluruh karyawan AI</h3><small class="helper-note">Perubahan di sini langsung memperbarui daftar pada halaman Karyawan AI.</small></div><button class="button button-outline button-compact" type="button" id="refreshCentralAi">Muat ulang</button></div>
+        <form id="centralAiForm" class="central-ai-form">
+          <input type="hidden" name="original_code">
+          <div class="form-two"><label>Kode karyawan<input name="code" required maxlength="60" placeholder="contoh: ai_peneliti_baru"></label><label>Nama karyawan AI<input name="name" required maxlength="120" placeholder="Nama jabatan AI"></label></div>
+          <div class="form-two"><label>Spesialisasi / peran<input name="specialty" required maxlength="180" placeholder="Bidang keahlian"></label><label>Urutan tampil<input name="sort_order" type="number" min="0" max="9999" step="1" value="90" required></label></div>
+          <label>Deskripsi tugas<textarea name="description" rows="2" maxlength="1000" required placeholder="Jelaskan tanggung jawab karyawan AI"></textarea></label>
+          <label>Instruksi kerja AI (system prompt)<textarea name="system_prompt" rows="4" required placeholder="Tuliskan instruksi, batasan, dan standar kerja AI ini"></textarea></label>
+          <label>Status<select name="is_active"><option value="true">Aktif</option><option value="false">Nonaktif</option></select></label>
+          <div class="table-actions"><button class="button button-orange" type="submit" id="saveCentralAi">Simpan karyawan AI</button><button class="button button-outline" type="button" id="resetCentralAi">Form baru</button></div>
+          <p id="centralAiMessage" class="form-message"></p>
+        </form>
+        <div id="centralAiList" class="central-ai-list">Memuat karyawan AI…</div>
+      </div>
       <div class="panel">
         <div class="panel-head"><div><h3>Daftar pengguna</h3><small class="helper-note">Ubah peran atau aktif/nonaktifkan profil dari daftar ini.</small></div></div>
         <div class="library-tools"><input id="userSearch" type="search" placeholder="Cari nama, UUID, atau peran…" aria-label="Cari pengguna"><select id="userRoleFilter" aria-label="Filter peran"><option value="all">Semua peran</option><option value="super_admin">Super Admin</option><option value="editor">Editor</option><option value="reporter">Reporter</option><option value="ad_manager">Ad Manager</option></select><select id="userStatusFilter" aria-label="Filter status"><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
