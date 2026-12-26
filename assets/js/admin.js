@@ -7,7 +7,7 @@
 
   const $=RO.$,$$=RO.$$;
   const state={
-    user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],rejectedAdInquiries:[],
+    user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],adInquiries:[],rejectedAdInquiries:[],
     aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5,
     articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0,
     sitePages:[],navItems:[],mediaItems:[],categories:[],sourceFeeds:[],users:[]
@@ -20,7 +20,7 @@
     approved:'Disetujui',published:'Terbit',rejected:'Ditolak',failed:'Gagal',
     received:'Diterima',reviewed:'Ditelaah',verification:'Verifikasi',
     editing:'Penyuntingan',approved_submission:'Disetujui',
-    rejected_submission:'Ditolak',paid:'Lunas',pending:'Menunggu',
+    rejected_submission:'Ditolak',paid:'Lunas',pending:'Menunggu',proof_submitted:'Menunggu verifikasi',cancelled:'Dibatalkan',
     active:'Aktif',paused:'Jeda',expired:'Berakhir',hidden:'Disembunyikan',
     ready_for_owner:'Menunggu persetujuan pemilik',
     owner_approved:'Disetujui pemilik',
@@ -2429,43 +2429,103 @@
     host.textContent='Memuat permohonan…';
     try{
       const {data,error}=await RO.client.from('ad_inquiries')
-        .select('id,advertiser_name,organization_name,whatsapp,email,title,placement,requested_start,requested_end,image_url,target_url,status,created_at')
-        .order('created_at',{ascending:false});
+        .select('id,advertiser_name,organization_name,whatsapp,email,title,placement,requested_start,requested_end,image_url,target_url,status,created_at,payment_token,base_price,payment_amount,payment_status,payment_proof_path,payment_proof_uploaded_at,payment_verified_at,converted_ad_id,payment_note,payment_qris_image_url,payment_merchant_name,payment_instructions')
+        .order('created_at',{ascending:false}).limit(150);
       if(error)throw error;
       const rows=data||[];
-      if(!rows.length){
-        host.innerHTML='<p class="helper-note">Belum ada permohonan iklan masuk.</p>';
-        return;
-      }
+      state.adInquiries=await Promise.all(rows.map(async row=>{
+        if(row.payment_proof_path){
+          const {data:signed,error:signedError}=await RO.client.storage
+            .from('ad-payment-proofs').createSignedUrl(row.payment_proof_path,600);
+          row.payment_proof_signed_url=signedError?null:signed?.signedUrl||null;
+          if(signedError)console.warn('Bukti pembayaran tidak dapat dibuka:',signedError.message);
+        }
+        return row;
+      }));
+      if(!rows.length){host.innerHTML='<p class="helper-note">Belum ada permohonan iklan masuk.</p>';return;}
+      const formatMoney=value=>`Rp. ${Number(value||0).toLocaleString('id-ID')},-`;
       host.innerHTML=`<div class="table-scroll"><table class="data-table">
-        <thead><tr><th>Pemesan</th><th>Kontak</th><th>Promosi / Banner</th><th>Posisi &amp; Tarif</th><th>Periode</th><th>Status</th></tr></thead>
-        <tbody>${rows.map(x=>`<tr>
-          <td><strong>${RO.esc(x.advertiser_name)}</strong><br><small>${RO.esc(x.organization_name||'')}</small></td>
-          <td><a href="https://wa.me/${RO.esc(String(x.whatsapp||'').replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp ${RO.esc(x.whatsapp||'')} ↗</a><br><small>${RO.esc(x.email||'')}</small></td>
-          <td><strong>${RO.esc(x.title)}</strong><br><a href="${RO.esc(x.image_url)}" target="_blank" rel="noopener">Lihat banner ↗</a>${x.target_url?`<br><a href="${RO.esc(x.target_url)}" target="_blank" rel="noopener">URL tujuan ↗</a>`:''}</td>
-          <td>${adPlacementSummary(x.placement)}</td>
-          <td>${RO.esc(x.requested_start)} – ${RO.esc(x.requested_end)}</td>
-          <td><select class="status-select" data-inquiry-status="${RO.esc(x.id)}">
-            <option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option>
-            <option value="approved">Disetujui</option><option value="rejected">Ditolak</option>
-          </select></td>
-        </tr>`).join('')}</tbody></table></div>`;
+        <thead><tr><th>Pemesan</th><th>Promosi / Banner</th><th>Posisi &amp; Tarif</th><th>Jadwal</th><th>Pembayaran</th><th>Status / Tindakan</th></tr></thead>
+        <tbody>${state.adInquiries.map(x=>{
+          const id=RO.esc(x.id);
+          const proof=x.payment_proof_signed_url?`<a class="qris-proof-link" href="${RO.esc(x.payment_proof_signed_url)}" target="_blank" rel="noopener">Lihat bukti pembayaran ↗</a>`:'<small>Bukti belum diunggah</small>';
+          const paymentState=x.payment_status||'pending';
+          const action= x.converted_ad_id
+            ?`<small>Iklan dibuat: ${RO.esc(String(x.converted_ad_id).slice(0,8))}…</small>`
+            : paymentState==='proof_submitted'
+              ?`<button type="button" class="tiny-button primary" data-verify-ad-payment="${id}">Verifikasi &amp; buat iklan</button><button type="button" class="tiny-button" data-reupload-ad-payment="${id}">Minta unggah ulang</button>`
+              : ['pending','cancelled'].includes(paymentState)
+                ?(paymentState==='pending'?`<button type="button" class="tiny-button" data-cancel-ad-payment="${id}">Batalkan tagihan</button>`:'<small>Tagihan dibatalkan</small>')
+                :`<small>${RO.esc(statusText[paymentState]||paymentState)}</small>`;
+          return `<tr>
+            <td><strong>${RO.esc(x.advertiser_name)}</strong><br><small>${RO.esc(x.organization_name||'')}</small><br><a href="https://wa.me/${RO.esc(String(x.whatsapp||'').replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp ${RO.esc(x.whatsapp||'')} ↗</a><br><small>${RO.esc(x.email||'')}</small></td>
+            <td><strong>${RO.esc(x.title)}</strong><br><a href="${RO.esc(x.image_url)}" target="_blank" rel="noopener">Lihat banner ↗</a>${x.target_url?`<br><a href="${RO.esc(x.target_url)}" target="_blank" rel="noopener">URL tujuan ↗</a>`:''}</td>
+            <td>${adPlacementSummary(x.placement)}<div class="qris-payment-meta"><strong>Kode: ${RO.esc(x.payment_token||'—')}</strong><small>Tarif: ${formatMoney(x.base_price)}</small><strong>Total: ${formatMoney(x.payment_amount)}</strong><small>Merchant: ${RO.esc(x.payment_merchant_name||'—')}</small></div></td>
+            <td>${RO.esc(x.requested_start||'—')} – ${RO.esc(x.requested_end||'—')}</td>
+            <td>${pill(paymentState)}<br>${proof}${x.payment_qris_image_url?`<br><a class="qris-proof-link" href="${RO.esc(x.payment_qris_image_url)}" target="_blank" rel="noopener">QRIS sesuai tagihan ↗</a>`:''}${x.payment_note?`<small>${RO.esc(x.payment_note)}</small>`:''}${x.payment_verified_at?`<br><small>Diverifikasi ${date(x.payment_verified_at)}</small>`:''}</td>
+            <td><select class="status-select" data-inquiry-status="${id}"><option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option><option value="approved">Disetujui</option><option value="rejected">Ditolak</option></select><div class="qris-admin-actions">${action}</div></td>
+          </tr>`;
+        }).join('')}</tbody></table></div>`;
       $$('[data-inquiry-status]').forEach(sel=>{
-        const row=rows.find(x=>String(x.id)===sel.dataset.inquiryStatus);
+        const row=state.adInquiries.find(x=>String(x.id)===sel.dataset.inquiryStatus);
         sel.value=row?.status||'pending';
         sel.addEventListener('change',async()=>{
           sel.disabled=true;
-          const {error:updateError}=await RO.client.from('ad_inquiries')
-            .update({status:sel.value}).eq('id',sel.dataset.inquiryStatus);
+          const patch={status:sel.value};
+          if(sel.value==='rejected'&&row?.payment_status!=='paid'){
+            patch.payment_status='cancelled';
+            patch.payment_note='Permohonan ditolak oleh redaksi.';
+          }
+          const {error:updateError}=await RO.client.from('ad_inquiries').update(patch).eq('id',sel.dataset.inquiryStatus);
           sel.disabled=false;
           if(updateError){reportError(updateError);sel.value=row?.status||'pending';}
-          else{row.status=sel.value;alertMsg('Status permohonan diperbarui.');}
+          else{row.status=sel.value;Object.assign(row,patch);await audit('ad_inquiry_status_changed','ad_inquiry',row.id,patch);alertMsg('Status permohonan diperbarui.');await loadAdInquiries();}
         });
       });
+      $$('[data-verify-ad-payment]').forEach(button=>button.addEventListener('click',()=>verifyAdInquiryPayment(button.dataset.verifyAdPayment)));
+      $$('[data-cancel-ad-payment]').forEach(button=>button.addEventListener('click',()=>cancelAdInquiryPayment(button.dataset.cancelAdPayment)));
+      $$('[data-reupload-ad-payment]').forEach(button=>button.addEventListener('click',()=>requestAdProofAgain(button.dataset.reuploadAdPayment)));
     }catch(e){
       host.innerHTML=`<p class="form-message error">Gagal memuat permohonan iklan: ${RO.esc(e.message||String(e))}</p>`;
       reportError(e);
     }
+  }
+
+  async function verifyAdInquiryPayment(id){
+    if(!['super_admin','ad_manager'].includes(state.profile?.role))return reportError(new Error('Akun ini tidak memiliki akses verifikasi pembayaran iklan.'));
+    const row=state.adInquiries.find(x=>String(x.id)===String(id));
+    if(!row||row.payment_status!=='proof_submitted'||!row.payment_proof_path)return reportError(new Error('Bukti pembayaran belum tersedia atau statusnya sudah berubah. Muat ulang daftar.'));
+    if(!confirm(`Verifikasi pembayaran ini dan buat data iklan berstatus menunggu aktivasi?\n\nPengiklan: ${row.advertiser_name}\nKode: ${row.payment_token}\nNominal: Rp. ${Number(row.payment_amount||0).toLocaleString('id-ID')},-\n\nPastikan dana benar-benar sudah masuk ke rekening/merchant.`))return;
+    try{
+      const {data,error}=await RO.client.rpc('verify_ad_inquiry_payment',{p_inquiry_id:id});
+      if(error)throw error;
+      const adId=typeof data==='string'?data:(Array.isArray(data)?data[0]:data)?.verify_ad_inquiry_payment||null;
+      await audit('ad_payment_verified','ad_inquiry',id,{payment_amount:row.payment_amount,payment_token:row.payment_token,ad_id:adId});
+      alertMsg('Pembayaran diverifikasi. Data iklan dibuat dengan status menunggu aktivasi.');
+      await Promise.all([loadAdInquiries(),loadAds()]);
+    }catch(error){reportError(error);}
+  }
+
+  async function cancelAdInquiryPayment(id){
+    const row=state.adInquiries.find(x=>String(x.id)===String(id));
+    if(!row||row.payment_status!=='pending')return reportError(new Error('Tagihan tidak dapat dibatalkan pada status saat ini.'));
+    if(!confirm(`Batalkan tagihan ${row.payment_token} untuk ${row.advertiser_name}? Token akan dilepas dari antrean tagihan aktif.`))return;
+    const {error}=await RO.client.from('ad_inquiries').update({payment_status:'cancelled',payment_note:'Tagihan dibatalkan oleh pengelola.'}).eq('id',id).eq('payment_status','pending');
+    if(error){reportError(error);return;}
+    await audit('ad_payment_cancelled','ad_inquiry',id,{payment_token:row.payment_token});
+    alertMsg('Tagihan dibatalkan.');await loadAdInquiries();
+  }
+
+  async function requestAdProofAgain(id){
+    const row=state.adInquiries.find(x=>String(x.id)===String(id));
+    if(!row||row.payment_status!=='proof_submitted'||row.converted_ad_id)return reportError(new Error('Bukti pembayaran tidak dapat dikembalikan ke pemesan.'));
+    if(!confirm('Minta pemesan mengunggah ulang bukti pembayaran? Bukti lama akan dilepas dari permohonan, tetapi tetap hanya dapat diakses pengelola sampai dibersihkan.'))return;
+    const oldPath=row.payment_proof_path;
+    const {error}=await RO.client.from('ad_inquiries').update({payment_status:'pending',payment_proof_path:null,payment_proof_uploaded_at:null,payment_note:'Bukti pembayaran perlu diunggah ulang. Hubungi pemesan melalui WhatsApp.'}).eq('id',id).eq('payment_status','proof_submitted');
+    if(error){reportError(error);return;}
+    if(oldPath){const removed=await RO.client.storage.from('ad-payment-proofs').remove([oldPath]);if(removed.error)console.warn('Bukti lama tetap tersimpan di bucket privat:',removed.error.message);}
+    await audit('ad_payment_proof_reupload_requested','ad_inquiry',id,{});
+    alertMsg('Permohonan dikembalikan ke status menunggu bukti baru. Hubungi pemesan melalui WhatsApp.');await loadAdInquiries();
   }
 
   $('#refreshAdInquiries')?.addEventListener('click',loadAdInquiries);
@@ -2800,7 +2860,8 @@
     theme:{preset:'navy',primary:'#123b65',deep:'#0a2744',accent:'#ed8a2b',background:'#f4f6f9',text:'#243548',line:'#e5eaf0',fontBody:'DM Sans',fontHeading:'Playfair Display'},
     layout:{homepageNewsCount:3,showSidebar:true,showOpinions:true,showManifesto:true,showParticipation:true,showAds:true},
     ai:{priorityRegion:'Sumatera Utara',priorityCategories:'Guru & Sekolah, Dana BOS, Kebijakan Pendidikan'},
-    seo:{title:'',description:'',ogImageUrl:'',allowIndexing:true}
+    seo:{title:'',description:'',ogImageUrl:'',allowIndexing:true},
+    payment:{qrisEnabled:false,qrisImageUrl:'',qrisMerchantName:'RUANG OPINI',qrisInstructions:'Pindai QRIS Statis, lalu masukkan nominal total sesuai tagihan termasuk kode pembayaran tiga digit.',tokenEnabled:true,tokenDigits:3}
   };
   let settingsRecord=null;
   let settingsHistory=[];
@@ -2813,7 +2874,8 @@
       theme:{...DEFAULT_APPEARANCE.theme,...(v.theme&&typeof v.theme==='object'?v.theme:{})},
       layout:{...DEFAULT_APPEARANCE.layout,...(v.layout&&typeof v.layout==='object'?v.layout:{})},
       ai:{...DEFAULT_APPEARANCE.ai,...(v.ai&&typeof v.ai==='object'?v.ai:{})},
-      seo:{...DEFAULT_APPEARANCE.seo,...(v.seo&&typeof v.seo==='object'?v.seo:{})}
+      seo:{...DEFAULT_APPEARANCE.seo,...(v.seo&&typeof v.seo==='object'?v.seo:{})},
+      payment:{...DEFAULT_APPEARANCE.payment,...(v.payment&&typeof v.payment==='object'?v.payment:{})}
     };
   }
   function snapshotFromRecord(record){
@@ -2882,8 +2944,17 @@
         description:String(f.elements.seo_description.value||'').trim(),
         ogImageUrl:safeSettingsUrl(f.elements.og_image_url.value,'URL gambar SEO'),
         allowIndexing:f.elements.allow_indexing.checked
+      },
+      payment:{
+        qrisEnabled:f.elements.qris_enabled.checked,
+        qrisImageUrl:safeSettingsUrl(f.elements.qris_image_url.value,'URL gambar QRIS'),
+        qrisMerchantName:String(f.elements.qris_merchant_name.value||'').trim(),
+        qrisInstructions:String(f.elements.qris_instructions.value||'').trim(),
+        tokenEnabled:true,tokenDigits:3
       }
     };
+    if(appearance.payment.qrisEnabled&&!appearance.payment.qrisImageUrl)
+      throw new Error('QRIS diaktifkan, tetapi gambar QRIS belum diunggah.');
     return {
       site_name:String(f.elements.site_name.value||'').trim(),
       tagline:String(f.elements.tagline.value||'').trim(),
@@ -2906,6 +2977,9 @@
     put('font_body',a.theme.fontBody);put('font_heading',a.theme.fontHeading);
     put('homepage_news_count',a.layout.homepageNewsCount);put('priority_region',a.ai.priorityRegion);put('priority_categories',a.ai.priorityCategories);
     put('seo_title',a.seo.title);put('seo_description',a.seo.description);put('og_image_url',a.seo.ogImageUrl);
+    put('qris_image_url',a.payment.qrisImageUrl);put('qris_merchant_name',a.payment.qrisMerchantName);put('qris_instructions',a.payment.qrisInstructions);
+    if(f.elements.qris_enabled)f.elements.qris_enabled.checked=a.payment.qrisEnabled===true;
+    updateQrisPreview(a.payment.qrisImageUrl);
     for(const [name,value] of Object.entries({show_sidebar:a.layout.showSidebar,show_opinions:a.layout.showOpinions,show_manifesto:a.layout.showManifesto,show_participation:a.layout.showParticipation,show_ads:a.layout.showAds,allow_indexing:a.seo.allowIndexing})){
       if(f.elements[name])f.elements[name].checked=value!==false;
     }
@@ -2973,6 +3047,40 @@
   $$('[data-clear-field]').forEach(btn=>btn.addEventListener('click',()=>{
     const field=$('#settingsForm').elements[btn.dataset.clearField];if(field){field.value='';updateSettingsPreview();}
   }));
+
+  function updateQrisPreview(url){
+    const image=$('#qrisImagePreview'),empty=$('#qrisPreviewEmpty');
+    if(image){if(url){image.src=url;image.hidden=false;}else{image.removeAttribute('src');image.hidden=true;}}
+    if(empty)empty.hidden=Boolean(url);
+    const merchant=$('#qrisMerchantPreview');
+    if(merchant)merchant.textContent=$('#settingsForm')?.elements.qris_merchant_name?.value.trim()||'Nama merchant';
+  }
+  $('#settingsForm').elements.qris_merchant_name?.addEventListener('input',()=>updateQrisPreview($('#settingsForm').elements.qris_image_url.value));
+  $('#qrisImageFile')?.addEventListener('change',async e=>{
+    const file=e.target.files?.[0];if(!file)return;
+    const message=$('#qrisUploadMessage');
+    if(state.profile?.role!=='super_admin'){setMessage(message,'Hanya Super Admin yang dapat mengganti QRIS.','error');e.target.value='';return;}
+    if(!['image/png','image/jpeg'].includes(file.type)||file.size>5*1024*1024){setMessage(message,'Pilih gambar PNG atau JPG dengan ukuran maksimal 5 MB.','error');e.target.value='';return;}
+    const button=e.target;button.disabled=true;setMessage(message,'Mengunggah gambar QRIS ke Pustaka Media…');
+    try{
+      const extension=file.type==='image/png'?'png':'jpg';
+      const path=`payment/qris/${crypto.randomUUID()}.${extension}`;
+      const {error:uploadError}=await RO.client.storage.from(mediaBucket).upload(path,file,{upsert:false,contentType:file.type,cacheControl:'3600'});
+      if(uploadError)throw uploadError;
+      const {data}=RO.client.storage.from(mediaBucket).getPublicUrl(path);
+      if(!data?.publicUrl)throw new Error('Gambar terunggah, tetapi URL publik tidak dapat dibuat.');
+      $('#settingsForm').elements.qris_image_url.value=data.publicUrl;
+      updateQrisPreview(data.publicUrl);
+      setMessage(message,'QRIS baru berhasil diunggah. Tekan “Simpan semua pengaturan” agar QRIS aktif digunakan pada pesanan baru.','success');
+      await audit('qris_image_uploaded','site_settings','1',{storage_path:path});
+    }catch(error){setMessage(message,error.message||'Gagal mengunggah QRIS.','error');}
+    finally{button.disabled=false;button.value='';}
+  });
+  $('#clearQrisImageButton')?.addEventListener('click',()=>{
+    const f=$('#settingsForm');f.elements.qris_image_url.value='';
+    if(f.elements.qris_enabled)f.elements.qris_enabled.checked=false;
+    updateQrisPreview('');setMessage($('#qrisUploadMessage'),'QRIS dilepas dari konfigurasi. Gambar lama tidak dihapus dari Pustaka Media. Simpan pengaturan untuk menerapkan perubahan.','success');
+  });
 
   function renderSettingsHistory(){
     const host=$('#settingsHistoryList');if(!host)return;

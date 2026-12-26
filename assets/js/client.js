@@ -118,8 +118,8 @@
   }
   window.RO_SITE_SETTINGS_PROMISE=client&&!document.body.classList.contains('admin-body')
     ?client.from('site_settings').select('site_name,tagline,site_description,editorial_email,appearance_settings').eq('id',1).maybeSingle()
-      .then(({data,error})=>{if(error)throw error;window.RO_SITE_SETTINGS=data||null;return roApplyPublicSettings(data||null);})
-      .catch(error=>{console.warn('Pengaturan tampilan publik belum dapat dimuat:',error?.message||error);window.RO_SITE_SETTINGS=null;return null;})
+      .then(({data,error})=>{if(error)throw error;window.RO_SITE_SETTINGS=data||null;window.RO_PAYMENT_SETTINGS=(data?.appearance_settings&&typeof data.appearance_settings==='object'?data.appearance_settings.payment:null)||null;return roApplyPublicSettings(data||null);})
+      .catch(error=>{console.warn('Pengaturan tampilan publik belum dapat dimuat:',error?.message||error);window.RO_SITE_SETTINGS=null;window.RO_PAYMENT_SETTINGS=null;return null;})
     :Promise.resolve(null);
   if(client){client.from('nav_items').select('label,href').eq('is_enabled',true).order('sort_order').then(({data})=>{const nav=$('#mainNav');if(!nav||!data?.length)return;nav.replaceChildren();for(const item of data){const href=String(item.href||'');if(!(/^(https:\/\/|[a-zA-Z0-9._/?=&%-]+$)/.test(href))||href.startsWith('//'))continue;const a=document.createElement('a');a.href=href;a.textContent=item.label;const current=location.pathname.split('/').pop()||'index.html';if(href.split('?')[0]===current)a.classList.add('is-active');nav.appendChild(a);}}).catch(()=>{});}
 })();
