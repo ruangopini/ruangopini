@@ -112,7 +112,7 @@
     if(name==='taxonomy')loadTaxonomy();
     if(name==='users')loadUsers();
     if(name==='settings')loadSettings();
-    if(name==='audit')loadAudit();
+    if(name==='audit'){loadAudit();loadAuditRetentionSettings();}
   }
 
   $$('[data-view]').forEach(b=>b.addEventListener('click',()=>showView(b.dataset.view)));
@@ -2997,45 +2997,160 @@
   // LOG AKTIVITAS
   // =========================================================
 
-  async function loadAudit(){
+  let auditRows=[];
+  let auditTotalCount=0;
+
+  function isImportantAudit(row){
+    const action=String(row.action||'').toLowerCase();
+    const entity=String(row.entity_type||'').toLowerCase();
+    return action.includes('settings')||action==='media_deleted'||
+      entity==='site_settings'||entity==='audit_log_retention_settings';
+  }
+
+  function auditTimestamp(value){
+    if(!value)return '—';
+    const d=new Date(value);
+    if(Number.isNaN(d.getTime()))return '—';
+    return new Intl.DateTimeFormat('id-ID',{
+      dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'
+    }).format(d);
+  }
+
+  function renderAudit(){
     const host=$('#auditTable');
+    if(!host)return;
+    const term=String($('#auditSearch')?.value||'').trim().toLowerCase();
+    const category=$('#auditCategoryFilter')?.value||'all';
+    const rows=auditRows.filter(row=>{
+      const important=isImportantAudit(row);
+      if(category==='important'&&!important)return false;
+      if(category==='general'&&important)return false;
+      if(!term)return true;
+      const haystack=[row.actor_id,row.action,row.entity_type,row.entity_id,
+        JSON.stringify(row.details||{})].join(' ').toLowerCase();
+      return haystack.includes(term);
+    });
 
-    const {data,error}=await RO.client.from('audit_logs')
-      .select('action,entity_type,entity_id,details,created_at,actor_id')
-      .order('created_at',{ascending:false}).limit(100);
-
-    if(error){
-      host.textContent=error.message;
-      return;
+    const countNode=$('#auditLogCount');
+    if(countNode){
+      countNode.textContent=`Menampilkan ${rows.length} dari ${auditRows.length} catatan terbaru · Total di database: ${auditTotalCount}`;
     }
 
     host.innerHTML=`
       <table class="data-table">
-        <thead>
-          <tr>
-            <th>Waktu</th><th>Pengguna</th><th>Aksi</th>
-            <th>Objek</th><th>Detail</th>
-          </tr>
-        </thead>
+        <thead><tr><th>Waktu (WIB)</th><th>Pengguna</th><th>Kategori</th><th>Aksi</th><th>Objek</th><th>Detail</th></tr></thead>
         <tbody>
-          ${(data||[]).map(x=>`
-            <tr>
-              <td>${date(x.created_at)}</td>
-              <td>${RO.esc(x.actor_id)}</td>
-              <td>${RO.esc(x.action)}</td>
-              <td>
-                ${RO.esc(x.entity_type||'')}
-                ${RO.esc(x.entity_id||'')}
-              </td>
-              <td>${RO.esc(JSON.stringify(x.details||{}))}</td>
-            </tr>
-          `).join('')||'<tr><td colspan="5">Belum ada aktivitas.</td></tr>'}
+          ${rows.map(row=>{
+            const details=JSON.stringify(row.details||{},null,2);
+            const actor=String(row.actor_id||'—');
+            return `<tr>
+              <td>${RO.esc(auditTimestamp(row.created_at))}</td>
+              <td title="${RO.esc(actor)}">${RO.esc(actor==='—'?actor:actor.slice(0,8)+'…')}</td>
+              <td><span class="status-pill ${isImportantAudit(row)?'approved':'active'}">${isImportantAudit(row)?'Penting':'Umum'}</span></td>
+              <td>${RO.esc(row.action||'—')}</td>
+              <td>${RO.esc(row.entity_type||'')}${row.entity_id?`<small class="audit-object-id">${RO.esc(row.entity_id)}</small>`:''}</td>
+              <td><details class="audit-detail"><summary>Lihat detail</summary><pre>${RO.esc(details)}</pre></details></td>
+            </tr>`;
+          }).join('')||'<tr><td colspan="6">Tidak ada aktivitas yang cocok dengan filter.</td></tr>'}
         </tbody>
       </table>
     `;
   }
 
-  $('#refreshAudit').addEventListener('click',loadAudit);
+  async function loadAudit(){
+    const host=$('#auditTable');
+    if(host)host.textContent='Memuat log…';
+    const {data,error,count}=await RO.client.from('audit_logs')
+      .select('action,entity_type,entity_id,details,created_at,actor_id',{count:'exact'})
+      .order('created_at',{ascending:false}).limit(200);
+    if(error){
+      if(host)host.textContent=error.message;
+      const countNode=$('#auditLogCount');if(countNode)countNode.textContent='Log tidak dapat dimuat.';
+      return;
+    }
+    auditRows=data||[];
+    auditTotalCount=Number(count||0);
+    renderAudit();
+  }
+
+  async function loadAuditRetentionSettings(){
+    const form=$('#auditRetentionForm');
+    if(!form)return;
+    const isSuperAdmin=state.profile?.role==='super_admin'&&state.profile?.is_active===true;
+    [...form.elements].forEach(element=>{element.disabled=!isSuperAdmin;});
+    if(!isSuperAdmin){
+      setMessage($('#auditRetentionMessage'),'Pengaturan retensi dan pembersihan manual hanya dapat dilakukan Super Admin. Anda tetap dapat membaca log.','');
+      return;
+    }
+
+    const {data,error}=await RO.client.from('audit_log_retention_settings')
+      .select('standard_retention_days,important_retention_days,updated_at')
+      .eq('id',1).maybeSingle();
+    if(error||!data){
+      setMessage($('#auditRetentionMessage'),`Pengaturan retensi belum dapat dibaca. Pastikan migrasi retensi log sudah dijalankan di Supabase.${error?.message?` (${error.message})`:''}`,'error');
+      return;
+    }
+    form.elements.standard_retention_days.value=String(data.standard_retention_days||90);
+    form.elements.important_retention_days.value=String(data.important_retention_days||180);
+    setMessage($('#auditRetentionMessage'),data.updated_at?`Pengaturan terakhir diperbarui ${auditTimestamp(data.updated_at)}.`:'Masa simpan awal aktif.','');
+  }
+
+  $('#auditRetentionForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
+      reportError(new Error('Hanya Super Admin aktif yang dapat mengubah masa simpan log.'));
+      return;
+    }
+    const form=event.currentTarget;
+    const standard=Number(form.elements.standard_retention_days.value);
+    const important=Number(form.elements.important_retention_days.value);
+    if(![30,60,90,180,365].includes(standard)||![90,180,365,730].includes(important)||important<standard){
+      setMessage($('#auditRetentionMessage'),'Pilihan masa simpan tidak valid. Masa simpan pengaturan dan penghapusan media harus sama atau lebih lama daripada log umum.','error');
+      return;
+    }
+    const button=$('#saveAuditRetentionButton');
+    button.disabled=true;
+    const {data,error}=await RO.client.from('audit_log_retention_settings')
+      .update({standard_retention_days:standard,important_retention_days:important,updated_at:new Date().toISOString(),updated_by:state.user.id})
+      .eq('id',1).select('id').maybeSingle();
+    button.disabled=false;
+    if(error||!data){
+      setMessage($('#auditRetentionMessage'),error?.message||'Pengaturan tidak tersimpan. Periksa izin RLS dan pastikan baris konfigurasi tersedia.','error');
+      return;
+    }
+    await audit('audit_retention_settings_updated','audit_log_retention_settings','1',{
+      standard_retention_days:standard,important_retention_days:important
+    });
+    setMessage($('#auditRetentionMessage'),'Masa simpan berhasil disimpan. Pembersihan otomatis mengikuti nilai terbaru.','success');
+    alertMsg('Pengaturan retensi log berhasil disimpan.');
+    await loadAudit();
+  });
+
+  $('#cleanupAuditNow')?.addEventListener('click',async event=>{
+    if(state.profile?.role!=='super_admin'||state.profile?.is_active!==true){
+      reportError(new Error('Hanya Super Admin aktif yang dapat menjalankan pembersihan log.'));
+      return;
+    }
+    if(!confirm(`Bersihkan log aktivitas yang sudah melewati masa simpan sekarang?\n\nHanya baris lama pada tabel audit_logs yang dihapus. Berita, media, komentar, iklan, data pengguna, dan arsip AI tetap aman.`))return;
+    const button=event.currentTarget;
+    button.disabled=true;button.textContent='Membersihkan…';
+    const {data,error}=await RO.client.rpc('admin_run_audit_log_cleanup');
+    button.disabled=false;button.textContent='Bersihkan log kedaluwarsa sekarang';
+    if(error){
+      reportError(new Error(`Pembersihan log gagal. Periksa migrasi, izin Super Admin, dan jadwal Supabase Cron. ${error.message}`));
+      return;
+    }
+    const removed=Number(data||0);
+    alertMsg(`Pembersihan selesai. ${removed} catatan log kedaluwarsa dihapus; data berita dan konten publik tidak disentuh.`);
+    setMessage($('#auditRetentionMessage'),`Pembersihan manual terakhir: ${auditTimestamp(new Date().toISOString())}. ${removed} catatan log dihapus.`,'success');
+    await loadAudit();
+  });
+
+  $('#auditSearch')?.addEventListener('input',renderAudit);
+  $('#auditCategoryFilter')?.addEventListener('change',renderAudit);
+  $('#refreshAudit').addEventListener('click',async()=>{
+    await Promise.all([loadAudit(),loadAuditRetentionSettings()]);
+  });
 
   const topDate=$('#topDate');
 
