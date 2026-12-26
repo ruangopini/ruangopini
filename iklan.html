@@ -1,6 +1,6 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pasang Iklan — RUANG OPINI</title><link rel="icon" href="assets/img/favicon.svg"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="assets/css/base.css"><link rel="stylesheet" href="assets/css/public.css">
 <style>
-/* RUANG OPINI — tata letak formulir pemesanan iklan */
+/* RUANG OPINI — halaman kemitraan dan pratinjau posisi iklan */
 #adInquiryForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;margin-top:22px;align-items:start}
 #adInquiryForm label{display:flex;flex-direction:column;gap:8px;min-width:0;color:#183b59;font-size:14px;font-weight:700;line-height:1.45}
 #adInquiryForm input:not([type=file]),#adInquiryForm select,#adInquiryForm textarea{display:block;box-sizing:border-box;width:100%;min-width:0;min-height:46px;padding:11px 13px;border:1px solid #d6dee6;border-radius:7px;background:#fff;color:#263746;font:500 14px/1.4 'DM Sans',sans-serif}
@@ -13,9 +13,48 @@
 #adInquiryForm button{justify-self:start;min-height:46px;padding:0 22px;border:0;border-radius:6px;background:#153b5b;color:#fff;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
 #adInquiryForm button:disabled{opacity:.65;cursor:wait}
 #adInquiryMessage{margin:0;font-size:13px;line-height:1.5}
-@media(max-width:640px){#adInquiryForm{grid-template-columns:minmax(0,1fr);gap:15px}#adInquiryForm label,#adInquiryForm label:has(input[type=file]),#adInquiryPreview,#adInquiryForm label:has(textarea),#adInquiryForm button,#adInquiryMessage{grid-column:1}#adInquiryForm button{width:100%;justify-self:stretch}}
+.ad-placements{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:28px 0}
+.ad-placement-card{padding:18px;border:1px solid #e1e7ed;border-top:3px solid #e99a36;border-radius:9px;background:#fff;min-width:0}
+.ad-placement-card b{display:block;color:#c88731;font-size:12px;letter-spacing:.12em}
+.ad-placement-card h2{margin:8px 0;font-size:19px}
+.ad-placement-card p{margin:0 0 10px;color:#687785;font-size:13px;line-height:1.6}
+.ad-price{display:block;color:#153b5b;font-weight:800;font-size:17px}
+.ad-price small{font-size:12px;font-weight:600;color:#687785}
+.ad-preview-wrap{grid-column:1/-1;padding:16px;border:1px solid #dfe6ed;border-radius:9px;background:#f7f9fb}
+.ad-preview-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.ad-preview-head h3{margin:0;color:#153b5b;font-size:16px}
+.ad-preview-price{color:#153b5b;font-weight:800;text-align:right}
+.ad-preview-price small{display:block;color:#687785;font-size:12px;font-weight:600}
+.ad-site-mock{position:relative;overflow:hidden;min-height:150px;padding:12px;border:1px solid #d8e0e8;border-radius:7px;background:#fff}
+.ad-mock-top{height:15px;margin:-12px -12px 10px;padding:0 12px;background:#102f50}
+.ad-mock-brand{height:19px;width:42%;margin-bottom:10px;border-radius:3px;background:#e8edf1}
+.ad-mock-nav{height:13px;margin:0 -12px 10px;background:#173f63}
+.ad-mock-hero{height:44px;margin-bottom:9px;border-radius:3px;background:#e9eef2}
+.ad-mock-lines{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.ad-mock-lines span{height:25px;border-radius:3px;background:#eef1f4}
+.ad-placement-marker{display:none;position:absolute;z-index:2;left:12px;right:12px;padding:7px 8px;border:2px solid #ed982f;border-radius:4px;background:rgba(255,239,216,.96);color:#8b4c08;font-size:11px;font-weight:800;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.ad-site-mock[data-placement="homepage_banner"] .marker-home,.ad-site-mock[data-placement="sidebar"] .marker-sidebar,.ad-site-mock[data-placement="in_article"] .marker-article,.ad-site-mock[data-placement="mobile_banner"] .marker-mobile{display:block}
+.marker-home{top:38px}
+.marker-sidebar{top:80px;left:auto;width:28%;right:12px}
+.marker-article{top:103px;left:12px;right:42%}
+.marker-mobile{bottom:10px;left:20%;right:20%}
+.ad-preview-note{margin:10px 0 0;color:#687785;font-size:12px;line-height:1.5}
+#adInquiryForm [name="requested_end"]{background:#f3f6f8}
+@media(max-width:640px){
+ #adInquiryForm{grid-template-columns:minmax(0,1fr);gap:15px}
+ #adInquiryForm label,#adInquiryForm label:has(input[type=file]),#adInquiryPreview,#adInquiryForm label:has(textarea),#adInquiryForm button,#adInquiryMessage{grid-column:1}
+ #adInquiryForm button{width:100%;justify-self:stretch}
+ .ad-placements{grid-template-columns:1fr}
+ .ad-preview-wrap{grid-column:1}
+}
 </style>
-</head><body><div class="topbar"><div class="container topbar-inner"><span>KEMITRAAN</span><span id="dateNow"></span></div></div><header class="header"><div class="container header-main"><a class="brand" href="index.html"><img src="assets/img/logo.svg" alt=""><span><b>RUANG OPINI</b><small>SUARA PENDIDIKAN INDONESIA</small></span></a></div><nav class="nav"><div class="container nav-links"><a href="index.html">Beranda</a><a href="berita.html">Berita</a><a href="tentang.html">Tentang kami</a></div></nav></header><main class="container page-content"><span class="eyebrow">RUANG KEMITRAAN</span><h1>Berkomunikasi dengan pembaca pendidikan.</h1><p class="lead">RUANG OPINI menyediakan ruang promosi yang relevan untuk program, kegiatan, dan layanan pendidikan. Semua materi iklan ditinjau sebelum ditayangkan.</p><div class="ad-placements"><article><b>01</b><h2>Banner beranda</h2><p>Penempatan pada area promosi halaman utama.</p></article><article><b>02</b><h2>Banner artikel</h2><p>Penempatan pada area konten artikel.</p></article><article><b>03</b><h2>Promosi khusus</h2><p>Informasi program, agenda, atau layanan pendidikan.</p></article></div><p>Tarif, ukuran materi, jadwal, pembayaran, dan ketentuan penayangan ditetapkan pengelola melalui Master Admin.</p><section class="panel" style="margin:32px 0;padding:clamp(18px,3vw,30px);border:1px solid #e1e7ed;border-radius:10px;background:#fff">
+</head><body><div class="topbar"><div class="container topbar-inner"><span>KEMITRAAN</span><span id="dateNow"></span></div></div><header class="header"><div class="container header-main"><a class="brand" href="index.html"><img src="assets/img/logo.svg" alt=""><span><b>RUANG OPINI</b><small>SUARA PENDIDIKAN INDONESIA</small></span></a></div><nav class="nav"><div class="container nav-links"><a href="index.html">Beranda</a><a href="berita.html">Berita</a><a href="tentang.html">Tentang kami</a></div></nav></header><main class="container page-content"><span class="eyebrow">RUANG KEMITRAAN</span><h1>Berkomunikasi dengan pembaca pendidikan.</h1><p class="lead">RUANG OPINI menyediakan ruang promosi yang relevan untuk program, kegiatan, dan layanan pendidikan. Semua materi iklan ditinjau sebelum ditayangkan.</p><div class="ad-placements">
+<article class="ad-placement-card"><b>01 · HALAMAN UTAMA</b><h2>Banner Beranda</h2><p>Penempatan pada area promosi halaman utama RUANG OPINI.</p><span class="ad-price">Rp. 500.000,- <small>/ 30 hari</small></span></article>
+<article class="ad-placement-card"><b>02 · SISI HALAMAN</b><h2>Sidebar</h2><p>Penempatan pada kolom sisi halaman website, terutama tampilan desktop.</p><span class="ad-price">Rp. 400.000,- <small>/ 30 hari</small></span></article>
+<article class="ad-placement-card"><b>03 · HALAMAN BERITA</b><h2>Di dalam artikel</h2><p>Penempatan pada area isi halaman artikel.</p><span class="ad-price">Rp. 300.000,- <small>/ 30 hari</small></span></article>
+<article class="ad-placement-card"><b>04 · TAMPILAN HP</b><h2>Banner Mobile</h2><p>Penempatan khusus pada tampilan perangkat seluler.</p><span class="ad-price">Rp. 200.000,- <small>/ 30 hari</small></span></article>
+</div>
+<p>Tarif, ukuran materi, jadwal, pembayaran, dan ketentuan penayangan ditetapkan pengelola melalui Admin Ruang Opini.</p><section class="panel" style="margin:32px 0;padding:clamp(18px,3vw,30px);border:1px solid #e1e7ed;border-radius:10px;background:#fff">
 <h2>Formulir Pemesanan Pemasangan Iklan</h2>
 <p>Isi data berikut dan unggah materi promosi. Permohonan ditinjau redaksi sebelum iklan ditayangkan.</p>
 <form id="adInquiryForm">
@@ -24,9 +63,21 @@
 <label>Nomor WhatsApp *<input name="whatsapp" type="tel" inputmode="tel" placeholder="08xxxxxxxxxx" required maxlength="20"></label>
 <label>Email<input name="email" type="email" maxlength="180"></label>
 <label>Judul promosi *<input name="title" required maxlength="180"></label>
-<label>Posisi iklan *<select name="placement" required><option value="">Pilih posisi</option><option value="homepage_banner">Banner Beranda</option><option value="sidebar">Sidebar</option><option value="in_article">Di dalam artikel</option><option value="mobile_banner">Banner Mobile</option></select></label>
-<label>Mulai pemasangan yang diinginkan *<input name="requested_start" type="date" required></label>
-<label>Berakhir pemasangan yang diinginkan *<input name="requested_end" type="date" required></label>
+<label>Posisi iklan *<select name="placement" id="adPlacement" required><option value="">Pilih posisi</option><option value="homepage_banner">Banner Beranda — Rp. 500.000,- / 30 hari</option><option value="sidebar">Sidebar — Rp. 400.000,- / 30 hari</option><option value="in_article">Di dalam artikel — Rp. 300.000,- / 30 hari</option><option value="mobile_banner">Banner Mobile — Rp. 200.000,- / 30 hari</option></select></label>
+<div class="ad-preview-wrap" id="adPlacementPreview" hidden aria-live="polite">
+ <div class="ad-preview-head"><h3 id="adPlacementTitle">Pratinjau posisi iklan</h3><div class="ad-preview-price"><span id="adPlacementPrice">Pilih posisi iklan</span><small>Tarif untuk 30 hari</small></div></div>
+ <div class="ad-site-mock" id="adSiteMock" data-placement="">
+  <div class="ad-mock-top"></div><div class="ad-mock-brand"></div><div class="ad-mock-nav"></div><div class="ad-mock-hero"></div>
+  <div class="ad-mock-lines"><span></span><span></span></div>
+  <div class="ad-placement-marker marker-home">AREA BANNER BERANDA</div>
+  <div class="ad-placement-marker marker-sidebar">SIDEBAR</div>
+  <div class="ad-placement-marker marker-article">DI DALAM ARTIKEL</div>
+  <div class="ad-placement-marker marker-mobile">BANNER MOBILE</div>
+ </div>
+ <p class="ad-preview-note" id="adPlacementDescription">Ilustrasi letak penayangan pada halaman RUANG OPINI. Tampilan sebenarnya dapat menyesuaikan perangkat.</p>
+</div>
+<label>Mulai pemasangan yang diinginkan *<input name="requested_start" id="adRequestedStart" type="date" required></label>
+<label>Berakhir pemasangan yang diinginkan *<input name="requested_end" id="adRequestedEnd" type="date" required readonly><small>Tanggal akhir dihitung otomatis agar masa pemasangan tepat 30 hari kalender.</small></label>
 <label>Gambar / banner iklan *<input name="banner" id="adInquiryBanner" type="file" accept="image/jpeg,image/png,image/webp" required><small>JPG, PNG, WEBP; maksimal 10 MB.</small></label>
 <div id="adInquiryPreview" hidden><img id="adInquiryPreviewImage" alt="Pratinjau banner" style="max-width:100%;max-height:260px;object-fit:contain"></div>
 <label>URL tujuan (opsional)<input name="target_url" type="url" placeholder="https://..."></label>
