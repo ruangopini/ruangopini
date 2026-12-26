@@ -355,20 +355,20 @@
         </form>
       </div>
       <div class="panel">
-        <div class="panel-head"><div><h3>Perpustakaan media</h3><small id="mediaCount" class="helper-note">Memuat daftar media…</small></div><button class="button button-outline button-compact" id="refreshMedia">Muat ulang</button></div>
+        <div class="panel-head media-library-head"><div><h3>Perpustakaan media</h3><small id="mediaCount" class="helper-note">Memuat daftar media…</small></div><div class="media-bulk-actions"><button class="button button-outline button-compact" id="selectAllMedia" type="button">Pilih semua</button><button class="button button-danger-outline button-compact" id="deleteSelectedMedia" type="button" disabled>Hapus terpilih</button><button class="button button-outline button-compact" id="refreshMedia" type="button">Muat ulang</button></div></div>
         <div class="library-tools media-library-tools">
           <input id="mediaSearch" type="search" placeholder="Cari nama file…" aria-label="Cari media">
           <select id="mediaTypeFilter" aria-label="Filter jenis media"><option value="all">Semua jenis</option><option value="image">Gambar</option><option value="video">Video</option><option value="pdf">PDF</option><option value="other">Lainnya</option></select>
           <select id="mediaFolderFilter" aria-label="Filter folder"><option value="all">Semua folder</option></select>
         </div>
         <div id="mediaList" class="media-grid">Memuat media…</div>
-        <p class="helper-note media-safety-note">Penghapusan file belum diaktifkan di halaman ini. Media dapat saja sedang digunakan oleh berita atau iklan; penghapusan akan ditambahkan setelah pemeriksaan keterkaitan file agar konten publik tidak rusak.</p>
+        <p class="helper-note media-safety-note">File yang masih digunakan oleh berita atau iklan akan dilindungi dan tidak dapat dihapus. Penghapusan media yang aman akan menghapus file langsung dari Supabase Storage.</p>
       </div>
     </section>
 
     <section class="admin-view" id="view-taxonomy">
       <div class="view-toolbar">
-        <div><span class="eyebrow">TAKSONOMI REDAKSI</span><h2>Kategori &amp; sumber berita</h2><p>Kelola kategori editorial dan daftar feed sumber untuk pengembangan pemantauan.</p></div>
+        <div><span class="eyebrow">TAKSONOMI REDAKSI</span><h2>Kategori &amp; sumber berita</h2><p>Kelola kategori editorial dan sumber RSS yang digunakan dalam alur pemantauan berita.</p></div>
       </div>
       <div class="dashboard-grid taxonomy-grid">
         <div class="panel">
@@ -380,7 +380,7 @@
           <div class="panel-head"><div><h3>Daftar sumber / RSS</h3><small id="sourceCount" class="helper-note">Memuat sumber…</small></div><button class="button button-orange button-compact" id="newSourceButton">+ Tambah sumber</button></div>
           <div class="library-tools"><input id="sourceSearch" type="search" placeholder="Cari nama atau URL sumber…" aria-label="Cari sumber"></div>
           <div id="sourceTable">Memuat sumber…</div>
-          <p class="helper-note">Sumber RSS disimpan untuk pemantauan. Pengambilan berita otomatis belum dijalankan sampai RSS Scout dihubungkan.</p>
+          <p class="helper-note">Feed RSS disimpan pada tabel <code>source_feeds</code>. Super Admin dapat menjalankan simulasi pemindaian melalui panel Uji RSS Scout di halaman Karyawan AI. Simulasi tidak memakai kuota AI; produksi satu artikel memakai kuota dan tetap masuk antrean review.</p>
         </div>
       </div>
       <div id="categoryEditor" class="modal" hidden>
