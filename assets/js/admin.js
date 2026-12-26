@@ -1572,15 +1572,20 @@
       const raw=String(run.result_summary||'').trim();
       if(!raw)throw new Error('Hasil AI kosong.');
 
-      const parsed=parseAiDraft(run);
+      // Hasil terbaru ai-worker tersimpan terstruktur dalam editorial_result.
+      // Gunakan data tersebut lebih dahulu; parser teks lama hanya sebagai fallback.
+      const structured=getEditorialData(run);
+      const legacy=parseAiDraft(run);
+      const parsed=structured||legacy;
 
       const fallbackTitle=String(run.topic||'Draf berita dari AI')
         .replace(/\s+/g,' ').trim().slice(0,240);
 
-      const title=parsed?.title||fallbackTitle;
-      const excerpt=parsed?.excerpt||
-        'Draf hasil kerja Karyawan AI. Periksa fakta, kelengkapan informasi, dan sumber sebelum diterbitkan.';
-      const body=parsed?.body||raw;
+      const title=String(parsed?.title||fallbackTitle).trim().slice(0,240);
+      const excerpt=String(parsed?.excerpt||'').trim();
+      const body=String(parsed?.body||raw).trim();
+      const category=String(parsed?.category||'').trim();
+      const location=String(parsed?.location||'').trim();
 
       articleForm.reset();
       articleForm.dataset.sourceAiRunId=String(run.id);
@@ -1596,9 +1601,20 @@
       };
 
       setField('title',title);
-      setField('category','Pendidikan');
+      // Kategori harus cocok dengan opsi yang benar-benar tersedia pada select.
+      const categoryField=articleForm.elements.namedItem('category');
+      if(categoryField){
+        const options=Array.from(categoryField.options||[]);
+        const wanted=category.toLocaleLowerCase('id-ID');
+        const matched=options.find(option=>
+          option.value.toLocaleLowerCase('id-ID')===wanted ||
+          option.textContent.trim().toLocaleLowerCase('id-ID')===wanted
+        );
+        categoryField.value=matched?matched.value:'';
+      }
       setField('author_name','Redaksi RUANG OPINI');
       setField('excerpt',excerpt);
+      setField('location',location);
       setField('body',body);
       setField(
         'source_urls',
