@@ -3287,11 +3287,41 @@
     }));
   }
 
+  function resetCentralAiForm(){
+    const f=$('#centralAiForm');if(!f)return;f.reset();f.elements.original_code.value='';f.elements.sort_order.value=String((state.staff.length+1)*10);f.elements.is_active.value='true';
+    setMessage($('#centralAiMessage'),'','');$('#saveCentralAi').textContent='Simpan karyawan AI';
+  }
+
+  function renderCentralAi(){
+    const host=$('#centralAiList');if(!host)return;
+    host.innerHTML=state.staff.map(s=>`<article class="central-ai-row"><div class="central-ai-info"><strong>${RO.esc(s.name)}</strong><small>Kode: ${RO.esc(s.code)} · ${RO.esc(s.specialty||'Tanpa spesialisasi')}</small><p>${RO.esc(s.description||'')}</p><span class="${s.is_active?'staff-on':'staff-off'}">${s.is_active?'● AKTIF':'○ NONAKTIF'}</span></div><div class="table-actions"><button type="button" class="tiny-button" data-central-ai-edit="${RO.esc(s.code)}">Ubah</button><button type="button" class="tiny-button" data-central-ai-toggle="${RO.esc(s.code)}" data-next="${!s.is_active}">${s.is_active?'Nonaktifkan':'Aktifkan'}</button><button type="button" class="tiny-button tiny-button-danger" data-central-ai-delete="${RO.esc(s.code)}">Hapus</button></div></article>`).join('')||'<div class="empty-state">Belum ada karyawan AI terdaftar.</div>';
+    $$('[data-central-ai-edit]').forEach(b=>b.addEventListener('click',()=>{const x=state.staff.find(a=>a.code===b.dataset.centralAiEdit);if(!x)return;const f=$('#centralAiForm');f.elements.original_code.value=x.code;f.elements.code.value=x.code;f.elements.code.readOnly=true;f.elements.name.value=x.name||'';f.elements.specialty.value=x.specialty||'';f.elements.description.value=x.description||'';f.elements.system_prompt.value=x.system_prompt||'';f.elements.sort_order.value=x.sort_order??0;f.elements.is_active.value=String(!!x.is_active);$('#saveCentralAi').textContent='Simpan perubahan';setMessage($('#centralAiMessage'),'Mengubah profil karyawan AI: '+x.name,'');f.scrollIntoView({behavior:'smooth',block:'center'});}));
+    $$('[data-central-ai-toggle]').forEach(b=>b.addEventListener('click',async()=>{const x=state.staff.find(a=>a.code===b.dataset.centralAiToggle);if(!x)return;const next=b.dataset.next==='true';if(!confirm(`${next?'Aktifkan':'Nonaktifkan'} ${x.name}?`))return;const {error}=await RO.client.from('ai_employees').update({is_active:next}).eq('code',x.code);if(error){reportError(error);return;}await audit('ai_staff_toggled','ai_employee',x.code,{active:next,source:'users_page'});await loadAI();renderCentralAi();}));
+    $$('[data-central-ai-delete]').forEach(b=>b.addEventListener('click',async()=>{const x=state.staff.find(a=>a.code===b.dataset.centralAiDelete);if(!x)return;if(!confirm(`Hapus permanen karyawan AI “${x.name}” dari Supabase? Karyawan ini akan hilang dari halaman Karyawan AI dan tidak dapat menerima tugas baru. Riwayat pekerjaan/artikel tidak ikut dihapus. Jika masih terikat relasi database, penghapusan akan ditolak dan perlu penanganan relasi terlebih dahulu.`))return;b.disabled=true;const {error}=await RO.client.from('ai_employees').delete().eq('code',x.code);b.disabled=false;if(error){reportError(new Error(`Karyawan AI belum dapat dihapus: ${error.message}`));return;}await audit('ai_staff_deleted','ai_employee',x.code,{name:x.name,history_preserved:true});resetCentralAiForm();await loadAI();renderCentralAi();alertMsg(`Karyawan AI ${x.name} berhasil dihapus dari daftar Supabase.`);}));
+  }
+
+  async function loadCentralAi(){
+    const host=$('#centralAiList');if(host)host.textContent='Memuat karyawan AI…';
+    const {data,error}=await RO.client.from('ai_employees').select('code,name,specialty,description,system_prompt,is_active,sort_order').order('sort_order');
+    if(error){if(host)host.textContent=error.message;reportError(error);return;}state.staff=data||[];renderCentralAi();
+  }
+
+  $('#centralAiForm').addEventListener('submit',async e=>{
+    e.preventDefault();if(state.profile?.role!=='super_admin'){reportError(new Error('Hanya Super Admin yang dapat mengelola karyawan AI.'));return;}
+    const f=e.currentTarget,v=Object.fromEntries(new FormData(f).entries());const original=v.original_code;const payload={code:v.code.trim().toLowerCase().replace(/\s+/g,'_'),name:v.name.trim(),specialty:v.specialty.trim(),description:v.description.trim(),system_prompt:v.system_prompt.trim(),sort_order:Number(v.sort_order)||0,is_active:v.is_active==='true'};
+    if(!payload.code||!payload.system_prompt){setMessage($('#centralAiMessage'),'Kode dan instruksi kerja AI wajib diisi.','error');return;}
+    const result=original?await RO.client.from('ai_employees').update(payload).eq('code',original):await RO.client.from('ai_employees').insert(payload);
+    if(result.error){setMessage($('#centralAiMessage'),result.error.message,'error');return;}
+    await audit(original?'ai_staff_updated':'ai_staff_created','ai_employee',payload.code,{name:payload.name,is_active:payload.is_active});setMessage($('#centralAiMessage'),original?'Perubahan karyawan AI berhasil disimpan.':'Karyawan AI baru berhasil ditambahkan.','success');resetCentralAiForm();await loadAI();renderCentralAi();
+  });
+  $('#resetCentralAi').addEventListener('click',()=>resetCentralAiForm());
+  $('#refreshCentralAi').addEventListener('click',async()=>{await loadAI();renderCentralAi();});
+
   async function loadUsers(){
     const host=$('#userTable');host.textContent='Memuat pengguna…';
     const {data,error}=await RO.client.from('profiles').select('id,full_name,role,is_active,created_at').order('created_at',{ascending:false});
     if(error){host.textContent=error.message;reportError(error);return;}
-    state.users=data||[];renderUsers();
+    state.users=data||[];renderUsers();await loadCentralAi();
   }
 
   $('#refreshUsers').addEventListener('click',loadUsers);
