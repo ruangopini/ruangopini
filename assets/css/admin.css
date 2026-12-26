@@ -38,3 +38,9 @@
 @media(max-width:720px){
   .sidebar-brand img{max-width:210px}
 }
+
+
+/* Tarif dan posisi iklan pada Master Admin */
+.ad-price-tag{display:inline-block;margin-top:5px;padding:4px 8px;border-radius:7px;background:#fff4df;color:#8a4b08;font-size:12px;font-weight:700;white-space:nowrap}
+#view-ads .data-table td{vertical-align:middle}
+@media(max-width:720px){.ad-price-tag{white-space:normal;line-height:1.4}}
