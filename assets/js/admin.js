@@ -573,6 +573,7 @@
     }
 
     articleForm.reset();
+    delete articleForm.dataset.sourceAiRunId;
     if(coverFileInput)coverFileInput.value='';
     articleForm.dataset.originalStatus=data.status||'draft';
 
@@ -601,6 +602,7 @@
     const form=articleForm;
     const f=new FormData(form);
     const id=f.get('id');
+    const sourceAiRunId=form.dataset.sourceAiRunId||'';
     const file=coverFileInput?.files?.[0]||null;
     const submitButton=form.querySelector('button[type="submit"]');
     const message=$('#articleFormMessage');
@@ -649,13 +651,28 @@
       }
 
       let result;
+      let savedArticleId=id||null;
       if(id){
         delete payload.slug;
         result=await RO.client.from('articles').update(payload).eq('id',id);
       }else{
-        result=await RO.client.from('articles').insert(payload);
+        result=await RO.client.from('articles').insert(payload).select('id').single();
+        if(!result.error)savedArticleId=result.data?.id||null;
       }
       if(result.error)throw result.error;
+
+      // Hubungkan hasil AI ke draft yang baru disimpan agar tidak dapat dikirim dua kali.
+      if(sourceAiRunId&&savedArticleId){
+        const linked=await RO.client.from('ai_runs')
+          .update({article_id:savedArticleId})
+          .eq('id',sourceAiRunId)
+          .is('article_id',null)
+          .select('id')
+          .maybeSingle();
+        if(linked.error)throw new Error(`Artikel tersimpan sebagai draft, tetapi penanda pengiriman AI gagal diperbarui: ${linked.error.message}. Jangan klik Siapkan artikel lagi; hubungi admin untuk pemeriksaan.`);
+        if(!linked.data)throw new Error('Artikel tersimpan sebagai draft, tetapi hasil AI sudah terhubung ke artikel lain. Periksa daftar artikel sebelum mencoba kembali.');
+        delete form.dataset.sourceAiRunId;
+      }
 
       if(coverUrlInput)coverUrlInput.value=payload.cover_image||'';
       await audit(id?'article_updated':'article_created','article',id||null,{
@@ -663,8 +680,11 @@
       });
 
       articleModal.hidden=true;
-      alertMsg(file?'Artikel tersimpan dan gambar berhasil diunggah.':'Artikel tersimpan.');
+      alertMsg(sourceAiRunId
+        ?'Berhasil! Hasil AI sudah dikirim ke Manajemen Berita sebagai draft. Tombolnya sekarang berubah menjadi “Artikel sudah dikirim”, sehingga tidak perlu dikirim ulang.'
+        :(file?'Artikel tersimpan dan gambar berhasil diunggah.':'Artikel tersimpan.'));
       await loadArticles();
+      if(sourceAiRunId)await loadAI();
 
     }catch(err){
       setMessage(message,err.message||'Gagal menyimpan artikel.','error');
@@ -1325,7 +1345,8 @@
                 ?summary.slice(0,260)+'…':summary;
 
               const isReview=normalizedStatus(r.status)==='review';
-              const canPrepare=isReview&&canManage;
+              const alreadySent=Boolean(r.article_id);
+              const canPrepare=isReview&&canManage&&!alreadySent;
 
               return `
                 <tr>
@@ -1367,6 +1388,11 @@
                           class="tiny-button primary"
                           data-ai-to-article="${RO.esc(r.id)}">
                           Siapkan artikel
+                        </button>
+                      `:''}
+                      ${alreadySent?`
+                        <button type="button" class="tiny-button" disabled title="Hasil AI ini sudah dikirim dan terhubung ke artikel.">
+                          Artikel sudah dikirim
                         </button>
                       `:''}
 
@@ -1442,8 +1468,13 @@
 
         event.preventDefault();
         event.stopPropagation();
-
-        prepareArticleFromAi(button.getAttribute('data-ai-to-article'));
+        if(button.disabled)return;
+        button.disabled=true;
+        button.textContent='Sedang disiapkan…';
+        prepareArticleFromAi(button.getAttribute('data-ai-to-article')).catch(async error=>{
+          reportError(error);
+          await loadAI();
+        });
       });
     }
 
@@ -1526,6 +1557,10 @@
         throw new Error('Riwayat AI tidak ditemukan. Tekan Perbarui pada Aktivitas tim AI lalu coba lagi.');
       }
 
+      if(run.article_id){
+        throw new Error('Hasil AI ini sudah dikirim dan terhubung ke artikel. Tidak perlu dikirim ulang.');
+      }
+
       if(String(run.status||'').trim().toLowerCase()!=='review'){
         throw new Error('Hanya hasil AI berstatus Review yang dapat disiapkan menjadi artikel.');
       }
@@ -1548,6 +1583,7 @@
       const body=parsed?.body||raw;
 
       articleForm.reset();
+      articleForm.dataset.sourceAiRunId=String(run.id);
 
       const idField=articleForm.elements.namedItem('id');
       if(idField)idField.value='';
@@ -1598,6 +1634,8 @@
 
       const msg=$('#aiTaskMessage');
       if(msg)setMessage(msg,error.message||'Gagal menyiapkan artikel dari hasil AI.','error');
+      // Pulihkan tombol bila proses menyiapkan gagal.
+      await loadAI();
     }
   }
 
