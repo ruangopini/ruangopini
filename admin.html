@@ -155,6 +155,7 @@
               accept="image/jpeg,image/png,image/webp">
             <small class="helper-note">Format JPG, PNG, atau WEBP. Maksimal 10 MB. Gambar akan disimpan ke pustaka media RUANG OPINI.</small>
           </label>
+          <div class="cover-library-row"><button type="button" class="button button-outline button-compact" id="openMediaPicker">Pilih dari Pustaka Media</button><small class="helper-note">Gunakan gambar yang sudah diunggah sebelumnya tanpa mengunggah ulang.</small></div>
           <div id="articleCoverPreviewWrap" hidden style="margin:8px 0 14px">
             <img id="articleCoverPreview" alt="Pratinjau gambar sampul"
               style="display:block;width:100%;max-width:420px;max-height:240px;object-fit:cover;border-radius:12px;border:1px solid #dbe2e8">
@@ -169,6 +170,14 @@
           </div>
           <p class="form-message" id="articleFormMessage"></p>
         </form>
+      </div>
+      <div id="mediaPicker" class="modal" hidden>
+        <div class="modal-card">
+          <div class="modal-head"><div><span class="eyebrow">PUSTAKA MEDIA</span><h3>Pilih gambar sampul</h3></div><button type="button" class="modal-close" data-close-modal>×</button></div>
+          <input id="mediaPickerSearch" type="search" placeholder="Cari nama gambar…" aria-label="Cari gambar di pustaka">
+          <div id="mediaPickerGrid" class="media-picker-grid"><p class="helper-note">Memuat gambar…</p></div>
+          <div class="modal-actions"><button type="button" class="button button-outline" data-close-modal>Tutup</button></div>
+        </div>
       </div>
     </section>
 
@@ -256,15 +265,47 @@
       </div>
       <div class="dashboard-grid">
         <div class="panel">
-          <div class="panel-head"><h3>Halaman dinamis</h3><button class="plain-link" id="newPageButton">+ Tambah</button></div>
+          <div class="panel-head"><div><h3>Halaman dinamis</h3><small class="helper-note">Buat dan kelola halaman informasi website.</small></div><button class="button button-orange button-compact" id="newPageButton">+ Tambah halaman</button></div>
+          <div class="library-tools"><input id="pageSearch" type="search" placeholder="Cari judul atau slug halaman…" aria-label="Cari halaman"></div>
           <div id="pageTable">Memuat halaman…</div>
         </div>
         <div class="panel">
-          <div class="panel-head"><h3>Menu navigasi</h3><button class="plain-link" id="newMenuButton">+ Tambah</button></div>
+          <div class="panel-head"><div><h3>Menu navigasi</h3><small class="helper-note">Atur tautan, urutan, dan status menu publik.</small></div><button class="button button-orange button-compact" id="newMenuButton">+ Tambah menu</button></div>
+          <div class="library-tools"><input id="menuSearch" type="search" placeholder="Cari nama atau alamat menu…" aria-label="Cari menu"></div>
           <div id="menuTable">Memuat menu…</div>
         </div>
       </div>
-      <p class="helper-note">Pengubahan menu tersimpan di database; untuk menampilkan halaman dinamis pada website publik diperlukan template halaman publik yang membaca slug halaman.</p>
+      <p class="helper-note">Menu yang aktif akan ditampilkan oleh navigasi publik yang membaca tabel <code>nav_items</code>. Halaman dinamis memerlukan template publik yang membaca <code>site_pages</code> berdasarkan slug.</p>
+
+      <div id="pageEditor" class="modal" hidden>
+        <form id="pageForm" class="modal-card">
+          <div class="modal-head"><div><span class="eyebrow">EDITOR HALAMAN</span><h3 id="pageEditorTitle">Tambah halaman</h3></div><button type="button" class="modal-close" data-close-modal>×</button></div>
+          <input type="hidden" name="id">
+          <div class="form-two">
+            <label>Judul halaman<input name="title" required maxlength="160" placeholder="Contoh: Tentang Kami"></label>
+            <label>Slug / alamat halaman<input name="slug" required maxlength="180" placeholder="tentang-kami"></label>
+          </div>
+          <label>Isi halaman<textarea name="body" rows="12" required placeholder="Tulis isi halaman…"></textarea></label>
+          <label>Status<select name="status"><option value="draft">Draft</option><option value="published">Terbit</option></select></label>
+          <div class="modal-actions"><button class="button button-outline" type="button" data-close-modal>Batal</button><button class="button button-orange" type="submit">Simpan halaman</button></div>
+          <p id="pageFormMessage" class="form-message"></p>
+        </form>
+      </div>
+
+      <div id="menuEditor" class="modal" hidden>
+        <form id="menuForm" class="modal-card modal-small">
+          <div class="modal-head"><div><span class="eyebrow">NAVIGASI PUBLIK</span><h3 id="menuEditorTitle">Tambah menu</h3></div><button type="button" class="modal-close" data-close-modal>×</button></div>
+          <input type="hidden" name="id">
+          <label>Nama menu<input name="label" required maxlength="100" placeholder="Contoh: Tentang Kami"></label>
+          <label>Alamat tujuan<input name="href" required maxlength="500" placeholder="tentang-kami.html atau https://…"></label>
+          <div class="form-two">
+            <label>Urutan tampil<input name="sort_order" type="number" min="0" max="9999" step="1" value="100" required></label>
+            <label>Status<select name="is_enabled"><option value="true">Aktif</option><option value="false">Nonaktif</option></select></label>
+          </div>
+          <div class="modal-actions"><button class="button button-outline" type="button" data-close-modal>Batal</button><button class="button button-orange" type="submit">Simpan menu</button></div>
+          <p id="menuFormMessage" class="form-message"></p>
+        </form>
+      </div>
     </section>
 
     <section class="admin-view" id="view-settings">
@@ -301,17 +342,27 @@
       <div class="view-toolbar">
         <div><span class="eyebrow">ASET REDAKSI</span><h2>Pustaka media</h2><p>Unggah media yang sudah diperiksa dan layak ditampilkan secara publik.</p></div>
       </div>
-      <div class="panel">
+      <div class="panel media-upload-panel">
+        <div class="panel-head"><div><h3>Unggah media</h3><small class="helper-note">Unggah beberapa file sekaligus dan tempatkan ke folder redaksi.</small></div></div>
         <form id="mediaForm">
-          <label class="upload-zone">Pilih gambar, video MP4, atau PDF<input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" required></label>
-          <button class="button button-orange" id="uploadMediaButton">Unggah media →</button>
+          <div class="form-two">
+            <label>Folder penyimpanan<select id="mediaFolder" name="folder"><option value="editorial">Editorial / Redaksi</option><option value="covers">Covers / Sampul berita</option><option value="submissions">Submissions / Kiriman masyarakat</option><option value="ad-inquiries">Ad-inquiries / Permohonan iklan</option><option value="documents">Documents / Dokumen publik</option></select></label>
+            <label>Pilih file<input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,video/mp4,application/pdf" multiple required></label>
+          </div>
+          <small class="helper-note">Format: JPG, PNG, WEBP, MP4, PDF. Maksimal 25 MB per file. Bucket ini bersifat publik: jangan unggah dokumen rahasia atau data pribadi.</small>
+          <div class="media-upload-actions"><button class="button button-orange" id="uploadMediaButton">Unggah media</button><span id="mediaSelectionInfo" class="helper-note">Belum ada file dipilih.</span></div>
           <p id="mediaMessage" class="form-message"></p>
         </form>
-        <p class="helper-note">File dalam bucket media publik dapat diakses siapa pun yang memiliki URL. Jangan unggah dokumen rahasia, data pribadi, atau berkas kiriman yang belum mendapat izin publikasi.</p>
       </div>
       <div class="panel">
-        <div class="panel-head"><h3>File media terbaru</h3><button class="plain-link" id="refreshMedia">Muat ulang</button></div>
-        <div id="mediaList" class="media-list">Belum dimuat.</div>
+        <div class="panel-head"><div><h3>Perpustakaan media</h3><small id="mediaCount" class="helper-note">Memuat daftar media…</small></div><button class="button button-outline button-compact" id="refreshMedia">Muat ulang</button></div>
+        <div class="library-tools media-library-tools">
+          <input id="mediaSearch" type="search" placeholder="Cari nama file…" aria-label="Cari media">
+          <select id="mediaTypeFilter" aria-label="Filter jenis media"><option value="all">Semua jenis</option><option value="image">Gambar</option><option value="video">Video</option><option value="pdf">PDF</option><option value="other">Lainnya</option></select>
+          <select id="mediaFolderFilter" aria-label="Filter folder"><option value="all">Semua folder</option></select>
+        </div>
+        <div id="mediaList" class="media-grid">Memuat media…</div>
+        <p class="helper-note media-safety-note">Penghapusan file belum diaktifkan di halaman ini. Media dapat saja sedang digunakan oleh berita atau iklan; penghapusan akan ditambahkan setelah pemeriksaan keterkaitan file agar konten publik tidak rusak.</p>
       </div>
     </section>
 
@@ -319,16 +370,40 @@
       <div class="view-toolbar">
         <div><span class="eyebrow">TAKSONOMI REDAKSI</span><h2>Kategori &amp; sumber berita</h2><p>Kelola kategori editorial dan daftar feed sumber untuk pengembangan pemantauan.</p></div>
       </div>
-      <div class="dashboard-grid">
+      <div class="dashboard-grid taxonomy-grid">
         <div class="panel">
-          <div class="panel-head"><h3>Kategori berita</h3><button class="plain-link" id="newCategoryButton">+ Tambah</button></div>
+          <div class="panel-head"><div><h3>Kategori berita</h3><small id="categoryCount" class="helper-note">Memuat kategori…</small></div><button class="button button-orange button-compact" id="newCategoryButton">+ Tambah</button></div>
+          <div class="library-tools"><input id="categorySearch" type="search" placeholder="Cari kategori…" aria-label="Cari kategori"></div>
           <div id="categoryTable">Memuat kategori…</div>
         </div>
         <div class="panel">
-          <div class="panel-head"><h3>Daftar sumber / RSS</h3><button class="plain-link" id="newSourceButton">+ Tambah sumber</button></div>
+          <div class="panel-head"><div><h3>Daftar sumber / RSS</h3><small id="sourceCount" class="helper-note">Memuat sumber…</small></div><button class="button button-orange button-compact" id="newSourceButton">+ Tambah sumber</button></div>
+          <div class="library-tools"><input id="sourceSearch" type="search" placeholder="Cari nama atau URL sumber…" aria-label="Cari sumber"></div>
           <div id="sourceTable">Memuat sumber…</div>
-          <p class="helper-note">Daftar sumber tersimpan, tetapi pemantauan RSS otomatis belum diaktifkan.</p>
+          <p class="helper-note">Sumber RSS disimpan untuk pemantauan. Pengambilan berita otomatis belum dijalankan sampai RSS Scout dihubungkan.</p>
         </div>
+      </div>
+      <div id="categoryEditor" class="modal" hidden>
+        <form id="categoryForm" class="modal-card modal-small">
+          <div class="modal-head"><div><span class="eyebrow">TAKSONOMI</span><h3 id="categoryEditorTitle">Tambah kategori</h3></div><button type="button" class="modal-close" data-close-modal>×</button></div>
+          <input type="hidden" name="id">
+          <label>Nama kategori<input name="name" required maxlength="100" placeholder="Contoh: Pendidikan Vokasi"></label>
+          <label>Slug<input name="slug" required maxlength="120" placeholder="pendidikan-vokasi"></label>
+          <label>Urutan tampil<input name="sort_order" type="number" min="0" max="9999" step="1" value="50" required></label>
+          <div class="modal-actions"><button class="button button-outline" type="button" data-close-modal>Batal</button><button class="button button-orange" type="submit">Simpan kategori</button></div>
+          <p id="categoryFormMessage" class="form-message"></p>
+        </form>
+      </div>
+      <div id="sourceEditor" class="modal" hidden>
+        <form id="sourceForm" class="modal-card modal-small">
+          <div class="modal-head"><div><span class="eyebrow">SUMBER INFORMASI</span><h3 id="sourceEditorTitle">Tambah sumber RSS</h3></div><button type="button" class="modal-close" data-close-modal>×</button></div>
+          <input type="hidden" name="id">
+          <label>Nama sumber<input name="name" required maxlength="140" placeholder="Contoh: Kemendikdasmen"></label>
+          <label>URL RSS / feed<input name="feed_url" type="url" required maxlength="1000" placeholder="https://contoh.go.id/feed.xml"></label>
+          <label>Kategori<select name="category" id="sourceCategory" required><option value="Nasional">Nasional</option></select></label>
+          <div class="modal-actions"><button class="button button-outline" type="button" data-close-modal>Batal</button><button class="button button-orange" type="submit">Simpan sumber</button></div>
+          <p id="sourceFormMessage" class="form-message"></p>
+        </form>
       </div>
     </section>
 
@@ -337,9 +412,16 @@
         <div><span class="eyebrow">PENGENDALIAN AKSES</span><h2>Pengguna &amp; peran</h2><p>Akun dibuat privat melalui Supabase Auth. Di sini Super Admin menetapkan peran profil staf.</p></div>
         <button class="button button-outline" id="refreshUsers">Muat ulang</button>
       </div>
-      <div class="ai-policy-banner">Jangan membuat pendaftaran publik. Buat akun terlebih dahulu melalui Supabase Authentication, lalu daftarkan UUID-nya di modul ini.</div>
+      <div class="ai-policy-banner">Akun dibuat secara privat melalui Supabase Authentication. Jangan aktifkan pendaftaran publik. Menonaktifkan profil di sini hanya menonaktifkan akses aplikasi berdasarkan pemeriksaan profil; akun Auth tidak dihapus.</div>
+      <p class="helper-note role-help"><b>Ringkasan peran:</b> Super Admin mengelola seluruh modul; Editor mengelola berita, kiriman, AI, komentar, media, halaman, kategori, dan log; Reporter mengelola kiriman masyarakat; Ad Manager mengelola iklan. Hak akses database tetap harus dibatasi melalui RLS Supabase.</p>
+      <div class="stat-grid user-stat-grid">
+        <div class="stat-card"><span>Total profil staf</span><b id="userTotalCount">—</b><small>Semua profil terdaftar</small></div>
+        <div class="stat-card"><span>Staf aktif</span><b id="userActiveCount">—</b><small>Dapat mengakses sesuai peran</small></div>
+        <div class="stat-card"><span>Staf nonaktif</span><b id="userInactiveCount">—</b><small>Akses aplikasi ditolak</small></div>
+        <div class="stat-card"><span>Super Admin</span><b id="userAdminCount">—</b><small>Pengelola akses tertinggi</small></div>
+      </div>
       <div class="panel">
-        <div class="panel-head"><h3>Daftarkan profil staf yang sudah ada di Auth</h3></div>
+        <div class="panel-head"><div><h3>Daftarkan / ubah profil staf</h3><small class="helper-note">UUID harus berasal dari Supabase Authentication → Users.</small></div><button class="button button-outline button-compact" type="button" id="newStaffProfileButton">Profil baru</button></div>
         <form id="userProfileForm">
           <div class="form-two">
             <label>UUID pengguna Supabase<input name="id" required placeholder="UUID dari Authentication → Users"></label>
@@ -353,7 +435,11 @@
           <p id="userProfileMessage" class="form-message"></p>
         </form>
       </div>
-      <div id="userTable" class="panel table-panel">Memuat pengguna…</div>
+      <div class="panel">
+        <div class="panel-head"><div><h3>Daftar pengguna</h3><small class="helper-note">Ubah peran atau aktif/nonaktifkan profil dari daftar ini.</small></div></div>
+        <div class="library-tools"><input id="userSearch" type="search" placeholder="Cari nama, UUID, atau peran…" aria-label="Cari pengguna"><select id="userRoleFilter" aria-label="Filter peran"><option value="all">Semua peran</option><option value="super_admin">Super Admin</option><option value="editor">Editor</option><option value="reporter">Reporter</option><option value="ad_manager">Ad Manager</option></select><select id="userStatusFilter" aria-label="Filter status"><option value="all">Semua status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option></select></div>
+        <div id="userTable" class="table-panel">Memuat pengguna…</div>
+      </div>
     </section>
 
     <section class="admin-view" id="view-audit">
