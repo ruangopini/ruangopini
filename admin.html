@@ -92,7 +92,7 @@
         <article class="stat-card"><span>Artikel terbit</span><b id="statPublished">—</b><small>Konten publik</small></article>
         <article class="stat-card"><span>Menunggu review</span><b id="statReview">—</b><small>Perlu keputusan editor</small></article>
         <article class="stat-card"><span>Kiriman masuk</span><b id="statSubmissions">—</b><small>Informasi masyarakat</small></article>
-        <article class="stat-card"><span>Draft AI hari ini</span><b id="statAiToday">—</b><small>Target 1 · batas maksimal 2</small></article>
+        <article class="stat-card"><span>Draft AI hari ini</span><b id="statAiToday">—</b><small>Target mengikuti pengaturan · batas maksimal mengikuti pengaturan</small></article>
       </div>
       <div class="dashboard-grid">
         <article class="panel">
@@ -191,9 +191,9 @@
           <h2>Delapan karyawan AI</h2>
           <p>AI membantu riset dan penyiapan draf. Persetujuan publikasi selalu di tangan editor manusia.</p>
         </div>
-        <div class="quota-chip"><b id="aiTodayCount">—</b><span id="aiQuotaLabel"> / 2 batas harian</span></div>
+        <div class="quota-chip"><b id="aiTodayCount">—</b><span id="aiQuotaLabel"> / 5 batas harian</span></div>
       </div>
-      <div class="ai-policy-banner"><b>Aturan produksi:</b> target 1 artikel AI/hari, batas maksimal 2 artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.</div>
+      <div class="ai-policy-banner"><b>Aturan produksi:</b> target mengikuti pengaturan, batas maksimal mengikuti pengaturan. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.</div>
       <div id="aiStaffGrid" class="ai-staff-grid">Memuat karyawan AI…</div>
       <div class="panel task-panel">
         <div class="panel-head">
@@ -277,14 +277,14 @@
           <label>Slogan<input name="tagline" maxlength="180"></label>
         </div>
         <div class="form-two">
-          <label>Target artikel AI per hari<input name="ai_daily_target" type="number" min="1" max="2" step="1" required></label>
-          <label>Batas maksimal AI per hari<input name="ai_daily_max" type="number" min="1" max="2" step="1" required></label>
+          <label>Target artikel AI per hari<input name="ai_daily_target" type="number" min="1" max="100" step="1" required></label>
+          <label>Batas maksimal AI per hari<input name="ai_daily_max" type="number" min="1" max="100" step="1" required></label>
         </div>
         <label>Email redaksi<input name="editorial_email" type="email"></label>
         <label>Deskripsi website<textarea name="site_description" rows="3"></textarea></label>
         <button class="button button-orange">Simpan pengaturan</button>
         <p id="settingsMessage" class="form-message"></p>
-        <small class="helper-note">Batas maksimal AI adalah 2 artikel per hari. Target harian harus berada di antara 1 dan batas maksimal. Pengaturan tidak memberikan izin publikasi otomatis.</small>
+        <small class="helper-note">Target dan batas maksimal dapat diatur dari 1 sampai 100 artikel AI per hari. Target tidak boleh melebihi batas maksimal. Semua hasil tetap wajib melalui pemeriksaan dan persetujuan editor manusia; pengaturan ini tidak memberi izin publikasi otomatis.</small>
       </form>
     </section>
 
