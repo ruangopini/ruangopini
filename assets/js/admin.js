@@ -9,7 +9,8 @@
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],rejectedAdInquiries:[],
     aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5,
-    articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0
+    articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0,
+    sitePages:[],navItems:[],mediaItems:[],categories:[],sourceFeeds:[],users:[]
   };
 
   const loginScreen=$('#loginScreen'),app=$('#adminApp'),alertBox=$('#adminAlert');
@@ -528,6 +529,33 @@
     if(coverUrlInput)coverUrlInput.value='';
     showCoverPreview('');
   }
+
+  function renderMediaPicker(){
+    const host=$('#mediaPickerGrid');
+    const term=($('#mediaPickerSearch')?.value||'').trim().toLowerCase();
+    const images=state.mediaItems.filter(file=>mediaTypeOf(file)==='image'&&`${file.name} ${file.path}`.toLowerCase().includes(term));
+    host.innerHTML=images.map(file=>{
+      const url=RO.client.storage.from(mediaBucket).getPublicUrl(file.path).data.publicUrl;
+      return `<button type="button" class="media-picker-card" data-select-media="${RO.esc(file.path)}"><img src="${RO.esc(url)}" alt="${RO.esc(file.name)}" loading="lazy"><span title="${RO.esc(file.name)}">${RO.esc(file.name)}</span></button>`;
+    }).join('')||'<p class="helper-note">Belum ada gambar yang cocok. Unggah gambar terlebih dahulu melalui Pustaka Media.</p>';
+    $$('[data-select-media]').forEach(b=>b.addEventListener('click',()=>{
+      const file=state.mediaItems.find(x=>x.path===b.dataset.selectMedia);if(!file)return;
+      const url=RO.client.storage.from(mediaBucket).getPublicUrl(file.path).data.publicUrl;
+      if(coverFileInput)coverFileInput.value='';
+      if(coverUrlInput)coverUrlInput.value=url;
+      showCoverPreview(url);
+      $('#mediaPicker').hidden=true;
+      setMessage($('#articleFormMessage'),'Gambar sampul dipilih dari Pustaka Media.','success');
+    }));
+  }
+
+  $('#openMediaPicker').addEventListener('click',async()=>{
+    $('#mediaPicker').hidden=false;
+    $('#mediaPickerGrid').textContent='Memuat gambar dari Pustaka Media…';
+    await loadMedia();
+    renderMediaPicker();
+  });
+  $('#mediaPickerSearch').addEventListener('input',renderMediaPicker);
 
   coverFileInput?.addEventListener('change',()=>{
     const file=coverFileInput.files?.[0];
@@ -2506,136 +2534,169 @@
   // HALAMAN DAN MENU
   // =========================================================
 
+  function renderPages(){
+    const pageTerm=($('#pageSearch')?.value||'').trim().toLowerCase();
+    const menuTerm=($('#menuSearch')?.value||'').trim().toLowerCase();
+    const pages=state.sitePages.filter(x=>`${x.title||''} ${x.slug||''}`.toLowerCase().includes(pageTerm));
+    const menus=state.navItems.filter(x=>`${x.label||''} ${x.href||''}`.toLowerCase().includes(menuTerm))
+      .sort((a,b)=>(Number(a.sort_order)||0)-(Number(b.sort_order)||0));
+
+    $('#pageTable').innerHTML=pages.map(x=>`
+      <div class="queue-item page-menu-item">
+        <div>
+          <b>${RO.esc(x.title)}</b>
+          <small>/${RO.esc(x.slug)} · ${pill(x.status)}</small>
+        </div>
+        <div class="table-actions">
+          <button class="tiny-button" data-page-edit="${RO.esc(x.id)}">Edit</button>
+          <button class="tiny-button primary" data-page-status="${RO.esc(x.id)}" data-next="${x.status==='published'?'draft':'published'}">
+            ${x.status==='published'?'Jadikan draft':'Terbitkan'}
+          </button>
+        </div>
+      </div>
+    `).join('')||'<p class="helper-note">Tidak ada halaman yang cocok.</p>';
+
+    $('#menuTable').innerHTML=menus.map(x=>`
+      <div class="queue-item page-menu-item">
+        <div>
+          <b>${RO.esc(x.label)}</b>
+          <small>Urutan ${Number(x.sort_order)||0} · ${RO.esc(x.href)}</small>
+          ${pill(x.is_enabled?'active':'hidden')}
+        </div>
+        <div class="table-actions">
+          <button class="tiny-button" data-menu-edit="${RO.esc(x.id)}">Edit</button>
+          <button class="tiny-button" data-menu-toggle="${RO.esc(x.id)}" data-next="${!x.is_enabled}">${x.is_enabled?'Nonaktifkan':'Aktifkan'}</button>
+        </div>
+      </div>
+    `).join('')||'<p class="helper-note">Tidak ada menu yang cocok.</p>';
+
+    $$('[data-page-edit]').forEach(b=>b.addEventListener('click',()=>{
+      const row=state.sitePages.find(x=>String(x.id)===String(b.dataset.pageEdit));
+      if(!row)return;
+      const f=$('#pageForm');
+      f.elements.id.value=row.id;
+      f.elements.title.value=row.title||'';
+      f.elements.slug.value=row.slug||'';
+      f.elements.body.value=row.body||'';
+      f.elements.status.value=row.status||'draft';
+      $('#pageEditorTitle').textContent='Edit halaman';
+      setMessage($('#pageFormMessage'),'');
+      $('#pageEditor').hidden=false;
+    }));
+
+    $$('[data-page-status]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;
+      const {error}=await RO.client.from('site_pages').update({status:b.dataset.next}).eq('id',b.dataset.pageStatus);
+      b.disabled=false;
+      if(error){reportError(error);return;}
+      await audit('page_status_changed','page',b.dataset.pageStatus,{status:b.dataset.next});
+      alertMsg(`Status halaman diubah menjadi ${b.dataset.next==='published'?'Terbit':'Draft'}.`);
+      await loadPages();
+    }));
+
+    $$('[data-menu-edit]').forEach(b=>b.addEventListener('click',()=>{
+      const row=state.navItems.find(x=>String(x.id)===String(b.dataset.menuEdit));
+      if(!row)return;
+      const f=$('#menuForm');
+      f.elements.id.value=row.id;
+      f.elements.label.value=row.label||'';
+      f.elements.href.value=row.href||'';
+      f.elements.sort_order.value=Number(row.sort_order)||0;
+      f.elements.is_enabled.value=String(!!row.is_enabled);
+      $('#menuEditorTitle').textContent='Edit menu navigasi';
+      setMessage($('#menuFormMessage'),'');
+      $('#menuEditor').hidden=false;
+    }));
+
+    $$('[data-menu-toggle]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;
+      const {error}=await RO.client.from('nav_items').update({is_enabled:b.dataset.next==='true'}).eq('id',b.dataset.menuToggle);
+      b.disabled=false;
+      if(error){reportError(error);return;}
+      await audit('navigation_status_changed','nav_item',b.dataset.menuToggle,{is_enabled:b.dataset.next==='true'});
+      alertMsg('Status menu diperbarui.');
+      await loadPages();
+    }));
+  }
+
   async function loadPages(){
     const [p,m]=await Promise.all([
       RO.client.from('site_pages').select('*').order('title'),
       RO.client.from('nav_items').select('*').order('sort_order')
     ]);
-
-    if(p.error||m.error){
-      reportError(p.error||m.error);
-      return;
-    }
-
-    $('#pageTable').innerHTML=(p.data||[]).map(x=>`
-      <div class="queue-item">
-        <div>
-          <b>${RO.esc(x.title)}</b>
-          <small>/${RO.esc(x.slug)} · ${RO.esc(x.status)}</small>
-        </div>
-        <div class="table-actions">
-          <button class="tiny-button" data-page-edit="${x.id}">Edit</button>
-          <button class="tiny-button primary"
-            data-page-status="${x.id}"
-            data-next="${x.status==='published'?'draft':'published'}">
-            ${x.status==='published'?'Jadikan draft':'Terbitkan'}
-          </button>
-        </div>
-      </div>
-    `).join('')||'<p class="helper-note">Belum ada halaman dinamis.</p>';
-
-    $('#menuTable').innerHTML=(m.data||[]).map(x=>`
-      <div class="queue-item">
-        <div>
-          <b>${RO.esc(x.label)}</b>
-          <small>${RO.esc(x.href)}</small>
-        </div>
-        <button class="tiny-button"
-          data-menu-toggle="${x.id}"
-          data-next="${!x.is_enabled}">
-          ${x.is_enabled?'Nonaktifkan':'Aktifkan'}
-        </button>
-      </div>
-    `).join('')||'<p class="helper-note">Belum ada item menu.</p>';
-
-    $$('[data-page-status]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        const {error}=await RO.client.from('site_pages')
-          .update({status:b.dataset.next}).eq('id',b.dataset.pageStatus);
-
-        if(error)reportError(error);
-        else{
-          await audit('page_status_changed','page',b.dataset.pageStatus,{
-            status:b.dataset.next
-          });
-          loadPages();
-        }
-      })
-    );
-
-    $$('[data-page-edit]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        const row=p.data.find(x=>x.id===b.dataset.pageEdit);
-        if(!row)return;
-
-        const title=prompt('Judul halaman:',row.title);
-        if(title===null)return;
-
-        const body=prompt('Isi halaman (teks biasa):',row.body||'');
-        if(body===null)return;
-
-        const {error}=await RO.client.from('site_pages')
-          .update({title,body}).eq('id',row.id);
-
-        if(error)reportError(error);
-        else{
-          alertMsg('Halaman diperbarui.');
-          loadPages();
-        }
-      })
-    );
-
-    $$('[data-menu-toggle]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        const {error}=await RO.client.from('nav_items')
-          .update({is_enabled:b.dataset.next==='true'})
-          .eq('id',b.dataset.menuToggle);
-
-        if(error)reportError(error);
-        else{
-          alertMsg('Status menu diperbarui.');
-          loadPages();
-        }
-      })
-    );
+    if(p.error||m.error){reportError(p.error||m.error);return;}
+    state.sitePages=p.data||[];
+    state.navItems=m.data||[];
+    renderPages();
   }
 
   $('#refreshPages').addEventListener('click',loadPages);
+  $('#pageSearch').addEventListener('input',renderPages);
+  $('#menuSearch').addEventListener('input',renderPages);
+  $('#pageForm').elements.title.addEventListener('input',()=>{
+    const slugField=$('#pageForm').elements.slug;
+    if(!slugField.dataset.manual)slugField.value=RO.slugify($('#pageForm').elements.title.value);
+  });
+  $('#pageForm').elements.slug.addEventListener('input',()=>{$('#pageForm').elements.slug.dataset.manual='true';});
 
-  $('#newPageButton').addEventListener('click',async()=>{
-    const title=prompt('Judul halaman baru:');
-    if(!title)return;
-
-    const body=prompt('Isi halaman (teks biasa):','Tulis konten halaman di sini.');
-    if(body===null)return;
-
-    const slug=RO.slugify(title);
-
-    const {error}=await RO.client.from('site_pages')
-      .insert({title,slug,body,status:'draft'});
-
-    if(error)reportError(error);
-    else{
-      alertMsg('Halaman dibuat sebagai draft.');
-      loadPages();
-    }
+  $('#newPageButton').addEventListener('click',()=>{
+    const f=$('#pageForm');f.reset();f.elements.id.value='';f.elements.status.value='draft';delete f.elements.slug.dataset.manual;
+    $('#pageEditorTitle').textContent='Tambah halaman';
+    setMessage($('#pageFormMessage'),'');
+    $('#pageEditor').hidden=false;
   });
 
-  $('#newMenuButton').addEventListener('click',async()=>{
-    const label=prompt('Nama menu:');
-    if(!label)return;
+  $('#pageForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const f=e.currentTarget;
+    const title=f.elements.title.value.trim();
+    const slug=RO.slugify(f.elements.slug.value.trim());
+    const body=f.elements.body.value.trim();
+    const status=f.elements.status.value;
+    if(!title||!slug||!body){setMessage($('#pageFormMessage'),'Judul, slug, dan isi halaman wajib diisi.','error');return;}
+    if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)){setMessage($('#pageFormMessage'),'Slug hanya boleh berisi huruf kecil, angka, dan tanda hubung.','error');return;}
+    const id=f.elements.id.value;
+    const payload={title,slug,body,status};
+    const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
+    const result=id
+      ?await RO.client.from('site_pages').update(payload).eq('id',id)
+      :await RO.client.from('site_pages').insert(payload);
+    btn.disabled=false;
+    if(result.error){setMessage($('#pageFormMessage'),result.error.message,'error');return;}
+    await audit(id?'page_updated':'page_created','page',id||slug,{title,slug,status});
+    $('#pageEditor').hidden=true;f.reset();
+    alertMsg(id?'Halaman berhasil diperbarui.':'Halaman dibuat sebagai draft.');
+    await loadPages();
+  });
 
-    const href=prompt('Alamat tujuan (contoh: berita.html):');
-    if(!href)return;
+  $('#newMenuButton').addEventListener('click',()=>{
+    const f=$('#menuForm');f.reset();f.elements.id.value='';f.elements.sort_order.value='100';f.elements.is_enabled.value='true';
+    $('#menuEditorTitle').textContent='Tambah menu navigasi';
+    setMessage($('#menuFormMessage'),'');
+    $('#menuEditor').hidden=false;
+  });
 
-    const {error}=await RO.client.from('nav_items')
-      .insert({label,href,sort_order:100,is_enabled:true});
-
-    if(error)reportError(error);
-    else{
-      alertMsg('Item menu ditambahkan ke database.');
-      loadPages();
-    }
+  $('#menuForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const f=e.currentTarget;
+    const label=f.elements.label.value.trim();
+    const href=f.elements.href.value.trim();
+    const sort_order=Number(f.elements.sort_order.value);
+    const is_enabled=f.elements.is_enabled.value==='true';
+    if(!label||!href||!Number.isInteger(sort_order)||sort_order<0||sort_order>9999){setMessage($('#menuFormMessage'),'Lengkapi nama, alamat, dan urutan menu yang valid.','error');return;}
+    if(href.startsWith('//')||/^(javascript|data):/i.test(href)||(!/^https:\/\//i.test(href)&&/^[a-z][a-z0-9+.-]*:/i.test(href))){setMessage($('#menuFormMessage'),'Alamat menu tidak aman. Gunakan tautan relatif atau HTTPS.','error');return;}
+    const id=f.elements.id.value;
+    const payload={label,href,sort_order,is_enabled};
+    const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
+    const result=id
+      ?await RO.client.from('nav_items').update(payload).eq('id',id)
+      :await RO.client.from('nav_items').insert(payload);
+    btn.disabled=false;
+    if(result.error){setMessage($('#menuFormMessage'),result.error.message,'error');return;}
+    await audit(id?'navigation_item_updated':'navigation_item_created','nav_item',id||href,payload);
+    $('#menuEditor').hidden=true;f.reset();
+    alertMsg(id?'Menu berhasil diperbarui.':'Menu baru berhasil ditambahkan.');
+    await loadPages();
   });
 
   // =========================================================
@@ -2857,104 +2918,157 @@
   // PUSTAKA MEDIA
   // =========================================================
 
-  async function loadMedia(){
-    const host=$('#mediaList');
+  const mediaBucket='ruang-opini-media';
+  const mediaTypeOf=file=>{
+    const mime=(file.metadata?.mimetype||file.metadata?.contentType||'').toLowerCase();
+    const ext=(file.name.split('.').pop()||'').toLowerCase();
+    if(mime.startsWith('image/')||['jpg','jpeg','png','webp','gif','avif'].includes(ext))return 'image';
+    if(mime.startsWith('video/')||['mp4','webm','mov'].includes(ext))return 'video';
+    if(mime==='application/pdf'||ext==='pdf')return 'pdf';
+    return 'other';
+  };
+  const mediaBytes=file=>Number(file.metadata?.size||file.metadata?.contentLength||0);
+  const formatBytes=bytes=>{
+    if(!bytes)return 'Ukuran tidak tersedia';
+    if(bytes<1024)return `${bytes} B`;
+    if(bytes<1024*1024)return `${(bytes/1024).toFixed(0)} KB`;
+    return `${(bytes/(1024*1024)).toFixed(1)} MB`;
+  };
 
-    const {data,error}=await RO.client.storage
-      .from('ruang-opini-media')
-      .list('',{limit:60,sortBy:{column:'created_at',order:'desc'}});
-
-    if(error){
-      host.textContent=error.message;
-      return;
-    }
-
-    host.innerHTML=(data||[]).map(f=>{
-      const url=RO.client.storage.from('ruang-opini-media')
-        .getPublicUrl(f.name).data.publicUrl;
-
-      return `
-        <div class="media-item">
-          <span class="media-thumb">▧</span>
-          <div>
-            <b>${RO.esc(f.name)}</b>
-            <small>${Math.round((f.metadata?.size||0)/1024)} KB</small>
-          </div>
-          <button class="tiny-button" data-copy-media="${RO.esc(url)}">
-            Salin URL
-          </button>
-        </div>
-      `;
-    }).join('')||'<p class="helper-note">Belum ada media.</p>';
-
-    $$('[data-copy-media]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        try{
-          await navigator.clipboard.writeText(b.dataset.copyMedia);
-          alertMsg('URL media disalin.');
-        }catch{
-          alertMsg(b.dataset.copyMedia,'success');
+  async function collectMediaFiles(prefix='',depth=0,visited=new Set()){
+    if(depth>4||visited.has(prefix))return [];
+    visited.add(prefix);
+    const all=[];
+    let offset=0;
+    while(offset<2000){
+      const {data,error}=await RO.client.storage.from(mediaBucket).list(prefix,{
+        limit:100,offset,sortBy:{column:'created_at',order:'desc'}
+      });
+      if(error)throw error;
+      const rows=data||[];
+      for(const item of rows){
+        const path=prefix?`${prefix}/${item.name}`:item.name;
+        const isFolder=item.id==null&&item.metadata==null;
+        if(isFolder){
+          if(depth<4){
+            const nested=await collectMediaFiles(path,depth+1,visited);
+            all.push(...nested);
+          }
+        }else{
+          all.push({...item,path});
         }
-      })
-    );
+      }
+      if(rows.length<100)break;
+      offset+=100;
+    }
+    return all;
+  }
+
+  function renderMedia(){
+    const host=$('#mediaList');
+    const term=($('#mediaSearch')?.value||'').trim().toLowerCase();
+    const typeFilter=$('#mediaTypeFilter')?.value||'all';
+    const folderFilter=$('#mediaFolderFilter')?.value||'all';
+    const filtered=state.mediaItems.filter(file=>{
+      const type=mediaTypeOf(file);
+      const folder=file.path.includes('/')?file.path.split('/')[0]:'Tanpa folder';
+      const matchesText=`${file.name} ${file.path}`.toLowerCase().includes(term);
+      return matchesText&&(typeFilter==='all'||type===typeFilter)&&(folderFilter==='all'||folder===folderFilter);
+    });
+    const folders=[...new Set(state.mediaItems.map(f=>f.path.includes('/')?f.path.split('/')[0]:'Tanpa folder'))].sort();
+    const folderSelect=$('#mediaFolderFilter');
+    const prior=folderSelect.value;
+    folderSelect.innerHTML='<option value="all">Semua folder</option>'+folders.map(folder=>`<option value="${RO.esc(folder)}">${RO.esc(folder)}</option>`).join('');
+    folderSelect.value=folders.includes(prior)?prior:'all';
+    $('#mediaCount').textContent=`${state.mediaItems.length} file tersimpan · ${filtered.length} ditampilkan`;
+
+    host.innerHTML=filtered.map(file=>{
+      const type=mediaTypeOf(file);
+      const url=RO.client.storage.from(mediaBucket).getPublicUrl(file.path).data.publicUrl;
+      const folder=file.path.includes('/')?file.path.split('/')[0]:'Tanpa folder';
+      const size=formatBytes(mediaBytes(file));
+      const preview=type==='image'
+        ?`<img src="${RO.esc(url)}" alt="${RO.esc(file.name)}" loading="lazy">`
+        :type==='video'?'<span class="media-file-icon">▶<small>MP4</small></span>'
+        :type==='pdf'?'<span class="media-file-icon">PDF</span>'
+        :'<span class="media-file-icon">FILE</span>';
+      const dateValue=file.created_at?date(file.created_at):'Tanggal tidak tersedia';
+      return `<article class="media-card">
+        <a class="media-preview" href="${RO.esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka ${RO.esc(file.name)}">${preview}</a>
+        <div class="media-card-body">
+          <b title="${RO.esc(file.name)}">${RO.esc(file.name)}</b>
+          <small>${RO.esc(folder)} · ${size}</small>
+          <small>${RO.esc(dateValue)}</small>
+          <div class="media-card-actions"><a class="tiny-button" href="${RO.esc(url)}" target="_blank" rel="noopener noreferrer">Pratinjau</a><button class="tiny-button" data-copy-media="${RO.esc(url)}">Salin URL</button></div>
+        </div>
+      </article>`;
+    }).join('')||'<div class="empty-state">Tidak ada media yang sesuai dengan pencarian atau filter.</div>';
+
+    $$('[data-copy-media]').forEach(b=>b.addEventListener('click',async()=>{
+      try{
+        if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(b.dataset.copyMedia);
+        else{const temp=document.createElement('textarea');temp.value=b.dataset.copyMedia;document.body.appendChild(temp);temp.select();document.execCommand('copy');temp.remove();}
+        alertMsg('URL media berhasil disalin.');
+      }catch{alertMsg('Tidak dapat menyalin URL pada browser ini.','error');}
+    }));
+  }
+
+  async function loadMedia(){
+    const host=$('#mediaList');host.textContent='Memuat pustaka media…';
+    try{
+      state.mediaItems=await collectMediaFiles();
+      state.mediaItems.sort((a,b)=>new Date(b.created_at||b.updated_at||0)-new Date(a.created_at||a.updated_at||0));
+      renderMedia();
+    }catch(error){
+      host.textContent=error.message||'Gagal memuat pustaka media.';
+      reportError(error);
+    }
   }
 
   $('#refreshMedia').addEventListener('click',loadMedia);
+  ['mediaSearch','mediaTypeFilter','mediaFolderFilter'].forEach(id=>$('#'+id).addEventListener(id==='mediaSearch'?'input':'change',renderMedia));
+  $('#mediaFile').addEventListener('change',()=>{
+    const files=Array.from($('#mediaFile').files||[]);
+    $('#mediaSelectionInfo').textContent=files.length?`${files.length} file dipilih · ${formatBytes(files.reduce((n,f)=>n+f.size,0))} total`:'Belum ada file dipilih.';
+  });
 
   $('#mediaForm').addEventListener('submit',async e=>{
     e.preventDefault();
-
-    const file=$('#mediaFile').files[0];
+    const files=Array.from($('#mediaFile').files||[]);
     const msg=$('#mediaMessage');
     const btn=$('#uploadMediaButton');
-
-    if(!file)return;
-
-    if(file.size>25*1024*1024){
-      setMessage(msg,'Ukuran file maksimal 25 MB.','error');
-      return;
-    }
-
-    const allowed=[
-      'image/jpeg','image/png','image/webp',
-      'video/mp4','application/pdf'
-    ];
-
-    if(!allowed.includes(file.type)){
-      setMessage(msg,'Jenis file tidak didukung.','error');
-      return;
-    }
-
-    btn.disabled=true;
-    btn.textContent='Mengunggah…';
-
+    const folder=$('#mediaFolder').value;
+    if(!['editorial','covers','submissions','ad-inquiries','documents'].includes(folder)){setMessage(msg,'Folder penyimpanan tidak valid.','error');return;}
+    if(!files.length){setMessage(msg,'Pilih minimal satu file.','error');return;}
+    if(files.length>20){setMessage(msg,'Maksimal 20 file dalam satu kali unggah.','error');return;}
+    const allowed=['image/jpeg','image/png','image/webp','video/mp4','application/pdf'];
+    const invalid=files.find(file=>file.size>25*1024*1024||!allowed.includes(file.type));
+    if(invalid){setMessage(msg,invalid.size>25*1024*1024?`${invalid.name}: ukuran maksimal 25 MB.`:`${invalid.name}: jenis file tidak didukung.`,'error');return;}
+    btn.disabled=true;btn.textContent='Mengunggah 0/'+files.length+'…';
+    const uploaded=[];
     try{
-      const safeName=file.name.toLowerCase()
-        .replace(/[^a-z0-9._-]/g,'-');
-
-      const path=`${new Date().toISOString().slice(0,7)}/${crypto.randomUUID()}-${safeName}`;
-
-      const {error}=await RO.client.storage
-        .from('ruang-opini-media')
-        .upload(path,file,{upsert:false,contentType:file.type});
-
-      if(error)throw error;
-
-      setMessage(msg,'Media berhasil diunggah. Salin URL melalui daftar file.','success');
-
-      await audit('media_uploaded','storage',path,{
-        mime_type:file.type,size:file.size
-      });
-
-      $('#mediaForm').reset();
-      loadMedia();
-
+      const month=new Date().toISOString().slice(0,7);
+      for(let i=0;i<files.length;i++){
+        const file=files[i];
+        const safeName=file.name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9._-]/g,'-').replace(/-+/g,'-').slice(-110);
+        const path=`${folder}/${month}/${crypto.randomUUID()}-${safeName}`;
+        const {error}=await RO.client.storage.from(mediaBucket).upload(path,file,{upsert:false,contentType:file.type});
+        if(error)throw new Error(`${file.name}: ${error.message}`);
+        uploaded.push({path,file});
+        btn.textContent=`Mengunggah ${i+1}/${files.length}…`;
+        setMessage(msg,`${i+1} dari ${files.length} file berhasil diunggah.`,'');
+      }
+      for(const item of uploaded){
+        await audit('media_uploaded','storage',item.path,{mime_type:item.file.type,size:item.file.size,folder});
+      }
+      setMessage(msg,`${uploaded.length} file berhasil diunggah ke folder ${folder}.`,'success');
+      $('#mediaForm').reset();$('#mediaSelectionInfo').textContent='Belum ada file dipilih.';
+      await loadMedia();
     }catch(err){
-      setMessage(msg,err.message,'error');
-
+      setMessage(msg,`${uploaded.length} file sudah berhasil diunggah. ${err.message||'Unggah berikutnya gagal.'}`,'error');
+      await loadMedia();
     }finally{
-      btn.disabled=false;
-      btn.textContent='Unggah media →';
+      btn.disabled=false;btn.textContent='Unggah media';
     }
   });
 
@@ -2962,181 +3076,171 @@
   // KATEGORI DAN SUMBER BERITA
   // =========================================================
 
+  function renderTaxonomy(){
+    const catTerm=($('#categorySearch')?.value||'').trim().toLowerCase();
+    const sourceTerm=($('#sourceSearch')?.value||'').trim().toLowerCase();
+    const categories=state.categories.filter(c=>`${c.name||''} ${c.slug||''}`.toLowerCase().includes(catTerm));
+    const sources=state.sourceFeeds.filter(s=>`${s.name||''} ${s.feed_url||''} ${s.category||''}`.toLowerCase().includes(sourceTerm));
+    $('#categoryCount').textContent=`${state.categories.length} kategori · ${state.categories.filter(c=>c.is_active).length} aktif`;
+    $('#sourceCount').textContent=`${state.sourceFeeds.length} sumber · ${state.sourceFeeds.filter(s=>s.is_active).length} aktif`;
+    $('#categoryTable').innerHTML=categories.map(c=>`
+      <div class="queue-item taxonomy-item"><div><b>${RO.esc(c.name)}</b><small>${RO.esc(c.slug)} · Urutan ${Number(c.sort_order)||0}</small>${pill(c.is_active?'active':'hidden')}</div>
+        <div class="table-actions"><button class="tiny-button" data-category-edit="${RO.esc(c.id)}">Edit</button><button class="tiny-button" data-cat-toggle="${RO.esc(c.id)}" data-next="${!c.is_active}">${c.is_active?'Nonaktifkan':'Aktifkan'}</button></div>
+      </div>`).join('')||'<p class="helper-note">Tidak ada kategori yang cocok.</p>';
+    $('#sourceTable').innerHTML=sources.map(source=>`
+      <div class="queue-item taxonomy-item"><div><b>${RO.esc(source.name)}</b><small>${RO.esc(source.category||'Belum dikategorikan')}</small><a class="source-url" href="${RO.esc(source.feed_url)}" target="_blank" rel="noopener noreferrer">${RO.esc(source.feed_url)}</a>${pill(source.is_active?'active':'hidden')}</div>
+        <div class="table-actions"><button class="tiny-button" data-source-edit="${RO.esc(source.id)}">Edit</button><button class="tiny-button" data-source-toggle="${RO.esc(source.id)}" data-next="${!source.is_active}">${source.is_active?'Nonaktifkan':'Aktifkan'}</button></div>
+      </div>`).join('')||'<p class="helper-note">Tidak ada sumber yang cocok.</p>';
+
+    const articleCategory=$('#articleForm select[name="category"]');
+    if(articleCategory&&state.categories.length){
+      const selected=articleCategory.value;
+      const activeNames=state.categories.filter(c=>c.is_active).map(c=>c.name);
+      if(activeNames.length){
+        const displayNames=selected&&!activeNames.includes(selected)?[selected,...activeNames]:activeNames;
+        articleCategory.innerHTML=displayNames.map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
+        articleCategory.value=displayNames.includes(selected)?selected:activeNames[0];
+      }
+    }
+
+    const categorySelect=$('#sourceCategory');
+    const current=categorySelect.value;
+    categorySelect.innerHTML=[...new Set(['Nasional',...state.categories.map(c=>c.name)])].map(name=>`<option value="${RO.esc(name)}">${RO.esc(name)}</option>`).join('');
+    if([...categorySelect.options].some(o=>o.value===current))categorySelect.value=current;
+
+    $$('[data-category-edit]').forEach(b=>b.addEventListener('click',()=>{
+      const row=state.categories.find(c=>String(c.id)===String(b.dataset.categoryEdit));if(!row)return;
+      const f=$('#categoryForm');f.elements.id.value=row.id;f.elements.name.value=row.name||'';f.elements.slug.value=row.slug||'';f.elements.sort_order.value=Number(row.sort_order)||0;
+      $('#categoryEditorTitle').textContent='Edit kategori';setMessage($('#categoryFormMessage'),'');$('#categoryEditor').hidden=false;
+    }));
+    $$('[data-cat-toggle]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;const {error}=await RO.client.from('categories').update({is_active:b.dataset.next==='true'}).eq('id',b.dataset.catToggle);b.disabled=false;
+      if(error){reportError(error);return;}await audit('category_status_changed','category',b.dataset.catToggle,{is_active:b.dataset.next==='true'});await loadTaxonomy();
+    }));
+    $$('[data-source-edit]').forEach(b=>b.addEventListener('click',()=>{
+      const row=state.sourceFeeds.find(x=>String(x.id)===String(b.dataset.sourceEdit));if(!row)return;
+      const f=$('#sourceForm');f.elements.id.value=row.id;f.elements.name.value=row.name||'';f.elements.feed_url.value=row.feed_url||'';f.elements.category.value=row.category||'Nasional';
+      if(![...f.elements.category.options].some(o=>o.value===f.elements.category.value)){
+        f.elements.category.add(new Option(row.category,row.category));
+      }
+      $('#sourceEditorTitle').textContent='Edit sumber RSS';setMessage($('#sourceFormMessage'),'');$('#sourceEditor').hidden=false;
+    }));
+    $$('[data-source-toggle]').forEach(b=>b.addEventListener('click',async()=>{
+      b.disabled=true;const {error}=await RO.client.from('source_feeds').update({is_active:b.dataset.next==='true'}).eq('id',b.dataset.sourceToggle);b.disabled=false;
+      if(error){reportError(error);return;}await audit('source_feed_status_changed','source_feed',b.dataset.sourceToggle,{is_active:b.dataset.next==='true'});await loadTaxonomy();
+    }));
+  }
+
   async function loadTaxonomy(){
     const [cats,sources]=await Promise.all([
       RO.client.from('categories').select('*').order('sort_order'),
       RO.client.from('source_feeds').select('*').order('created_at',{ascending:false})
     ]);
-
-    if(cats.error||sources.error){
-      reportError(cats.error||sources.error);
-      return;
-    }
-
-    $('#categoryTable').innerHTML=(cats.data||[]).map(c=>`
-      <div class="queue-item">
-        <div>
-          <b>${RO.esc(c.name)}</b>
-          <small>${RO.esc(c.slug)} · ${c.is_active?'Aktif':'Nonaktif'}</small>
-        </div>
-        <button class="tiny-button"
-          data-cat-toggle="${c.id}"
-          data-next="${!c.is_active}">
-          ${c.is_active?'Nonaktifkan':'Aktifkan'}
-        </button>
-      </div>
-    `).join('')||'<p class="helper-note">Belum ada kategori.</p>';
-
-    $('#sourceTable').innerHTML=(sources.data||[]).map(s=>`
-      <div class="queue-item">
-        <div>
-          <b>${RO.esc(s.name)}</b>
-          <small>${RO.esc(s.feed_url)}</small>
-        </div>
-        <button class="tiny-button"
-          data-source-toggle="${s.id}"
-          data-next="${!s.is_active}">
-          ${s.is_active?'Nonaktifkan':'Aktifkan'}
-        </button>
-      </div>
-    `).join('')||'<p class="helper-note">Belum ada sumber.</p>';
-
-    $$('[data-cat-toggle]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        const {error}=await RO.client.from('categories')
-          .update({is_active:b.dataset.next==='true'})
-          .eq('id',b.dataset.catToggle);
-
-        if(error)reportError(error);
-        else loadTaxonomy();
-      })
-    );
-
-    $$('[data-source-toggle]').forEach(b=>
-      b.addEventListener('click',async()=>{
-        const {error}=await RO.client.from('source_feeds')
-          .update({is_active:b.dataset.next==='true'})
-          .eq('id',b.dataset.sourceToggle);
-
-        if(error)reportError(error);
-        else loadTaxonomy();
-      })
-    );
+    if(cats.error||sources.error){reportError(cats.error||sources.error);return;}
+    state.categories=cats.data||[];state.sourceFeeds=sources.data||[];renderTaxonomy();
   }
 
-  $('#newCategoryButton').addEventListener('click',async()=>{
-    const name=prompt('Nama kategori:');
-    if(!name)return;
-
-    const slug=RO.slugify(name);
-
-    const {error}=await RO.client.from('categories')
-      .insert({name,slug,sort_order:50});
-
-    if(error)reportError(error);
-    else{
-      alertMsg('Kategori ditambahkan.');
-      loadTaxonomy();
-    }
+  $('#categorySearch').addEventListener('input',renderTaxonomy);
+  $('#sourceSearch').addEventListener('input',renderTaxonomy);
+  $('#newCategoryButton').addEventListener('click',()=>{
+    const f=$('#categoryForm');f.reset();f.elements.id.value='';f.elements.sort_order.value='50';
+    $('#categoryEditorTitle').textContent='Tambah kategori';setMessage($('#categoryFormMessage'),'');$('#categoryEditor').hidden=false;
   });
-
-  $('#newSourceButton').addEventListener('click',async()=>{
-    const name=prompt('Nama sumber:');
-    if(!name)return;
-
-    const feed_url=prompt('URL RSS HTTPS:');
-    if(!feed_url)return;
-
-    if(!/^https:\/\//i.test(feed_url)){
-      alertMsg('URL sumber harus menggunakan HTTPS.','error');
-      return;
-    }
-
-    const {error}=await RO.client.from('source_feeds')
-      .insert({
-        name,
-        feed_url,
-        category:'Nasional',
-        is_active:true
-      });
-
-    if(error)reportError(error);
-    else{
-      alertMsg('Sumber ditambahkan. Pemantauan otomatis belum dijalankan.');
-      loadTaxonomy();
-    }
+  $('#categoryForm').addEventListener('submit',async e=>{
+    e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim();const slug=RO.slugify(f.elements.slug.value.trim());const sort_order=Number(f.elements.sort_order.value);const id=f.elements.id.value;
+    if(!name||!slug||!Number.isInteger(sort_order)||sort_order<0||sort_order>9999){setMessage($('#categoryFormMessage'),'Nama, slug, dan urutan kategori harus valid.','error');return;}
+    const payload={name,slug,sort_order};const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
+    const result=id?await RO.client.from('categories').update(payload).eq('id',id):await RO.client.from('categories').insert(payload);btn.disabled=false;
+    if(result.error){setMessage($('#categoryFormMessage'),result.error.message,'error');return;}
+    await audit(id?'category_updated':'category_created','category',id||slug,payload);$('#categoryEditor').hidden=true;f.reset();alertMsg(id?'Kategori diperbarui.':'Kategori ditambahkan.');await loadTaxonomy();
+  });
+  $('#newSourceButton').addEventListener('click',()=>{
+    const f=$('#sourceForm');f.reset();f.elements.id.value='';
+    if(![...f.elements.category.options].some(o=>o.value==='Nasional'))f.elements.category.add(new Option('Nasional','Nasional'));
+    f.elements.category.value='Nasional';$('#sourceEditorTitle').textContent='Tambah sumber RSS';setMessage($('#sourceFormMessage'),'');$('#sourceEditor').hidden=false;
+  });
+  $('#sourceForm').addEventListener('submit',async e=>{
+    e.preventDefault();const f=e.currentTarget;const name=f.elements.name.value.trim();const feed_url=f.elements.feed_url.value.trim();const category=f.elements.category.value;const id=f.elements.id.value;
+    let parsed;try{parsed=new URL(feed_url);}catch{setMessage($('#sourceFormMessage'),'Masukkan URL feed yang benar.','error');return;}
+    if(parsed.protocol!=='https:'){setMessage($('#sourceFormMessage'),'URL sumber harus menggunakan HTTPS.','error');return;}
+    const payload={name,feed_url,category,is_active:true};const btn=f.querySelector('button[type="submit"]');btn.disabled=true;
+    const result=id?await RO.client.from('source_feeds').update({name,feed_url,category}).eq('id',id):await RO.client.from('source_feeds').insert(payload);btn.disabled=false;
+    if(result.error){setMessage($('#sourceFormMessage'),result.error.message,'error');return;}
+    await audit(id?'source_feed_updated':'source_feed_created','source_feed',id||feed_url,{name,feed_url,category});$('#sourceEditor').hidden=true;f.reset();alertMsg(id?'Sumber RSS diperbarui.':'Sumber RSS disimpan.');await loadTaxonomy();
   });
 
   // =========================================================
   // PENGGUNA DAN PERAN
   // =========================================================
 
+  const roleLabels={super_admin:'Super Admin',editor:'Editor',reporter:'Reporter',ad_manager:'Ad Manager'};
+  function renderUsers(){
+    const term=($('#userSearch')?.value||'').trim().toLowerCase();
+    const roleFilter=$('#userRoleFilter')?.value||'all';
+    const statusFilter=$('#userStatusFilter')?.value||'all';
+    const filtered=state.users.filter(u=>{
+      const matchText=`${u.full_name||''} ${u.id||''} ${u.role||''}`.toLowerCase().includes(term);
+      return matchText&&(roleFilter==='all'||u.role===roleFilter)&&(statusFilter==='all'||(statusFilter==='active'?u.is_active:!u.is_active));
+    });
+    $('#userTotalCount').textContent=state.users.length;
+    $('#userActiveCount').textContent=state.users.filter(u=>u.is_active).length;
+    $('#userInactiveCount').textContent=state.users.filter(u=>!u.is_active).length;
+    $('#userAdminCount').textContent=state.users.filter(u=>u.role==='super_admin'&&u.is_active).length;
+    $('#userTable').innerHTML=`<div class="table-scroll"><table class="data-table"><thead><tr><th>Nama / UUID</th><th>Peran</th><th>Status</th><th>Aksi</th></tr></thead><tbody>
+      ${filtered.map(u=>`<tr><td><strong>${RO.esc(u.full_name||'Tanpa nama')}</strong><br><small>${RO.esc(u.id)}</small></td><td>${RO.esc(roleLabels[u.role]||u.role)}</td><td>${pill(u.is_active?'active':'hidden')}</td><td><div class="table-actions"><button class="tiny-button" data-user-edit="${RO.esc(u.id)}">Ubah peran</button><button class="tiny-button" data-user-toggle="${RO.esc(u.id)}" data-next="${!u.is_active}" ${String(u.id)===String(state.user?.id)?'disabled title="Profil yang sedang digunakan tidak dapat dinonaktifkan dari sesi ini"':''}>${u.is_active?'Nonaktifkan':'Aktifkan'}</button></div></td></tr>`).join('')||'<tr><td colspan="4">Tidak ada pengguna yang cocok.</td></tr>'}
+      </tbody></table></div>`;
+
+    $$('[data-user-edit]').forEach(b=>b.addEventListener('click',()=>{
+      const u=state.users.find(x=>String(x.id)===String(b.dataset.userEdit));if(!u)return;
+      const f=$('#userProfileForm');f.elements.id.value=u.id;f.elements.full_name.value=u.full_name||'';f.elements.role.value=u.role||'editor';f.elements.is_active.value=String(!!u.is_active);
+      if(String(u.id)===String(state.user?.id)){f.elements.role.value=state.profile.role;f.elements.role.disabled=true;setMessage($('#userProfileMessage'),'Peran akun yang sedang digunakan tidak dapat diubah dari sesi ini.','');}
+      else{f.elements.role.disabled=false;setMessage($('#userProfileMessage'),'','');}
+      f.scrollIntoView({behavior:'smooth',block:'center'});
+    }));
+    $$('[data-user-toggle]').forEach(b=>b.addEventListener('click',async()=>{
+      const row=state.users.find(x=>String(x.id)===String(b.dataset.userToggle));if(!row)return;
+      const next=b.dataset.next==='true';
+      if(String(row.id)===String(state.user?.id)){alertMsg('Anda tidak dapat menonaktifkan akun yang sedang digunakan.','error');return;}
+      if(!confirm(`${next?'Aktifkan':'Nonaktifkan'} akses ${row.full_name||row.id}? Akun Auth tidak dihapus.`))return;
+      b.disabled=true;const {error}=await RO.client.from('profiles').update({is_active:next}).eq('id',row.id);b.disabled=false;
+      if(error){reportError(error);return;}
+      await audit('staff_status_changed','profile',row.id,{is_active:next});alertMsg(`Profil ${next?'diaktifkan':'dinonaktifkan'}.`);await loadUsers();
+    }));
+  }
+
   async function loadUsers(){
-    const host=$('#userTable');
-
-    const {data,error}=await RO.client.from('profiles')
-      .select('id,full_name,role,is_active,created_at')
-      .order('created_at',{ascending:false});
-
-    if(error){
-      host.textContent=error.message;
-      reportError(error);
-      return;
-    }
-
-    host.innerHTML=`
-      <table class="data-table">
-        <thead>
-          <tr><th>Nama / UUID</th><th>Peran</th><th>Status</th></tr>
-        </thead>
-        <tbody>
-          ${(data||[]).map(u=>`
-            <tr>
-              <td>
-                <strong>${RO.esc(u.full_name)}</strong>
-                <br><small>${RO.esc(u.id)}</small>
-              </td>
-              <td>${RO.esc(u.role)}</td>
-              <td>${u.is_active?'Aktif':'Nonaktif'}</td>
-            </tr>
-          `).join('')||'<tr><td colspan="3">Belum ada profil staf.</td></tr>'}
-        </tbody>
-      </table>
-    `;
+    const host=$('#userTable');host.textContent='Memuat pengguna…';
+    const {data,error}=await RO.client.from('profiles').select('id,full_name,role,is_active,created_at').order('created_at',{ascending:false});
+    if(error){host.textContent=error.message;reportError(error);return;}
+    state.users=data||[];renderUsers();
   }
 
   $('#refreshUsers').addEventListener('click',loadUsers);
-
+  ['userSearch','userRoleFilter','userStatusFilter'].forEach(id=>$('#'+id).addEventListener(id==='userSearch'?'input':'change',renderUsers));
+  $('#newStaffProfileButton').addEventListener('click',()=>{
+    const f=$('#userProfileForm');f.reset();f.elements.id.value='';f.elements.role.disabled=false;f.elements.role.value='editor';f.elements.is_active.value='true';setMessage($('#userProfileMessage'),'','');
+  });
   $('#userProfileForm').addEventListener('submit',async e=>{
     e.preventDefault();
-
-    if(state.profile.role!=='super_admin'){
-      reportError(new Error('Hanya Super Admin yang dapat mengelola profil.'));
-      return;
+    if(state.profile.role!=='super_admin'){reportError(new Error('Hanya Super Admin yang dapat mengelola profil.'));return;}
+    const f=e.currentTarget;const v=Object.fromEntries(new FormData(f).entries());
+    if(!v.role)v.role=(String(v.id)===String(state.user?.id)?state.profile.role:(f.elements.role.value||'editor'));
+    const current=state.users.find(u=>String(u.id)===String(v.id));
+    if(current&&String(v.id)===String(state.user?.id)&&v.role!==state.profile.role){setMessage($('#userProfileMessage'),'Peran akun yang sedang digunakan tidak dapat diubah dari sesi ini.','error');return;}
+    if(current&&String(v.id)===String(state.user?.id)&&v.is_active!=='true'){setMessage($('#userProfileMessage'),'Akun yang sedang digunakan tidak dapat dinonaktifkan dari sesi ini.','error');return;}
+    if(current&&((v.role!==current.role)||(String(current.is_active)!==String(v.is_active==='true')))){
+      const before=`${roleLabels[current.role]||current.role} · ${current.is_active?'Aktif':'Nonaktif'}`;
+      const after=`${roleLabels[v.role]||v.role} · ${v.is_active==='true'?'Aktif':'Nonaktif'}`;
+      if(!confirm(`Simpan perubahan profil ${current.full_name||current.id}?\nSebelum: ${before}\nSesudah: ${after}`))return;
     }
-
-    const v=Object.fromEntries(new FormData(e.currentTarget).entries());
-
-    const {error}=await RO.client.from('profiles').upsert({
-      id:v.id,
-      full_name:v.full_name,
-      role:v.role,
-      is_active:v.is_active==='true'
-    });
-
-    const msg=$('#userProfileMessage');
-
-    if(error){
-      setMessage(msg,error.message,'error');
-    }else{
-      setMessage(msg,'Profil peran berhasil disimpan. Akun Auth harus sudah dibuat sebelumnya.','success');
-
-      await audit('staff_profile_upserted','profile',v.id,{
-        role:v.role
-      });
-
-      loadUsers();
+    const {error}=await RO.client.from('profiles').upsert({id:v.id,full_name:v.full_name.trim(),role:v.role,is_active:v.is_active==='true'});
+    if(error){setMessage($('#userProfileMessage'),error.message,'error');return;}
+    setMessage($('#userProfileMessage'),'Profil peran berhasil disimpan. Akun Auth harus sudah dibuat sebelumnya.','success');
+    await audit(current?'staff_profile_updated':'staff_profile_created','profile',v.id,{role:v.role,is_active:v.is_active==='true'});
+    if(String(v.id)===String(state.user?.id)){
+      state.profile.full_name=v.full_name.trim();$('#adminName').textContent=state.profile.full_name;$('#welcomeName').textContent=state.profile.full_name.split(' ')[0];
     }
+    await loadUsers();
   });
 
   // =========================================================
