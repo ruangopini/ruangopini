@@ -314,7 +314,7 @@
 
     <section class="admin-view" id="view-settings">
       <div class="view-toolbar">
-        <div><span class="eyebrow">PUSAT KENDALI WEBSITE</span><h2>Pengaturan redaksi</h2><p>Atur identitas, warna, tampilan publik, kebijakan AI, SEO, dan riwayat perubahan dari satu tempat.</p></div>
+        <div><span class="eyebrow">PUSAT KENDALI WEBSITE</span><h2>Pengaturan redaksi</h2><p>Atur identitas, warna, tampilan publik, kebijakan AI, pembayaran QRIS, SEO, dan riwayat perubahan dari satu tempat.</p></div>
         <button class="button button-outline" type="button" id="reloadSettingsButton">Muat ulang</button>
       </div>
 
@@ -326,6 +326,7 @@
         <button type="button" class="settings-tab" data-settings-tab="layout" role="tab" aria-selected="false">Tampilan website</button>
         <button type="button" class="settings-tab" data-settings-tab="ai" role="tab" aria-selected="false">Pengaturan AI</button>
         <button type="button" class="settings-tab" data-settings-tab="seo" role="tab" aria-selected="false">SEO &amp; metadata</button>
+        <button type="button" class="settings-tab" data-settings-tab="payment" role="tab" aria-selected="false">Pembayaran QRIS</button>
         <button type="button" class="settings-tab" data-settings-tab="security" role="tab" aria-selected="false">Keamanan &amp; riwayat</button>
       </nav>
 
@@ -416,6 +417,32 @@
           </div>
           <label class="settings-check"><input name="allow_indexing" type="checkbox" checked><span><b>Izinkan mesin pencari mengindeks website</b><small>Matikan hanya jika website sedang dalam pemeliharaan atau memang tidak ingin muncul di mesin pencari.</small></span></label>
           <p class="helper-note">Pengaturan metadata diterapkan pada halaman yang memuat client.js. Peta situs (sitemap) tetap mengikuti file sitemap yang dikelola di repository.</p>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="payment" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">PEMBAYARAN KEMITRAAN</span><h3>QRIS Statis dan kode pembayaran</h3><p>Gambar QRIS aktif ditampilkan kepada pemasang iklan. Penggantian QRIS tidak mengubah permohonan atau bukti pembayaran yang sudah masuk.</p></div></div>
+          <label class="settings-check"><input name="qris_enabled" type="checkbox"><span><b>Aktifkan pembayaran QRIS</b><small>Matikan sementara bila pembayaran iklan sedang tidak menerima transaksi.</small></span></label>
+          <div class="qris-settings-grid">
+            <div>
+              <label>Nama merchant yang tampil pada QRIS<input name="qris_merchant_name" maxlength="120" placeholder="Contoh: RUANG OPINI"></label>
+              <label>Petunjuk pembayaran<textarea name="qris_instructions" rows="4" maxlength="800" placeholder="Pindai QRIS, lalu masukkan nominal tepat termasuk tiga digit kode pembayaran."></textarea></label>
+              <label>Gambar QRIS Statis (PNG/JPG, maksimal 5 MB)
+                <input id="qrisImageFile" type="file" accept="image/png,image/jpeg">
+                <small class="helper-note">Gunakan gambar QRIS resmi yang jelas dan tidak terpotong. Gambar baru diunggah ke Pustaka Media.</small>
+              </label>
+              <label>URL gambar QRIS aktif<input name="qris_image_url" type="url" readonly placeholder="Unggah gambar QRIS untuk mengisi alamat ini"></label>
+              <div class="settings-inline-actions"><button type="button" class="button button-danger-outline button-compact" id="clearQrisImageButton">Lepas QRIS</button></div>
+              <p id="qrisUploadMessage" class="form-message" role="status" aria-live="polite"></p>
+            </div>
+            <div class="qris-preview-card">
+              <span class="eyebrow">PRATINJAU QRIS</span>
+              <img id="qrisImagePreview" alt="Pratinjau QRIS Statis" hidden>
+              <p id="qrisPreviewEmpty" class="helper-note">Belum ada gambar QRIS yang dipilih.</p>
+              <strong id="qrisMerchantPreview">Nama merchant</strong>
+              <small>QRIS Statis · nominal dimasukkan oleh pembayar</small>
+            </div>
+          </div>
+          <div class="settings-lock-note"><b>Aturan kode pembayaran</b><span>✓ Sistem membuat kode unik tiga digit untuk setiap tagihan yang masih menunggu pembayaran atau verifikasi.</span><span>✓ Total transfer = tarif paket + kode tiga digit. Pembayar harus memasukkan nominal total secara manual setelah memindai QRIS Statis.</span><span>✓ Bukti pembayaran disimpan pada bucket privat. Hanya Super Admin dan Ad Manager yang dapat membukanya.</span><span>✓ Mengganti gambar QRIS hanya memengaruhi pesanan baru; pesanan lama tetap menyimpan nominal dan tokennya.</span></div>
         </section>
 
         <section class="panel settings-panel" data-settings-panel="security" role="tabpanel" hidden>

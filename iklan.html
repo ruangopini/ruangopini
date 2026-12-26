@@ -47,6 +47,28 @@
  .ad-placements{grid-template-columns:1fr}
  .ad-preview-wrap{grid-column:1}
 }
+
+#adPaymentCheckout{margin-top:24px;padding:20px;border:1px solid #d9e4ed;border-radius:10px;background:#f8fafc}
+#adPaymentCheckout[hidden]{display:none}
+#adPaymentCheckout h3{margin:0 0 8px;color:#153b5b}
+.ro-payment-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,.8fr);gap:18px;align-items:start;margin-top:16px}
+.ro-payment-amount{padding:15px;border:1px solid #e1e7ed;border-radius:8px;background:#fff}
+.ro-payment-amount small,.ro-payment-amount strong{display:block}
+.ro-payment-amount small{color:#718096;font-size:12px}
+.ro-payment-amount strong{margin:5px 0;color:#153b5b;font-size:25px;letter-spacing:.02em}
+.ro-payment-token{display:inline-block;margin-top:8px;padding:8px 12px;border-radius:7px;background:#fff1dc;color:#8b4c08;font:800 22px/1.2 ui-monospace,monospace;letter-spacing:.14em}
+.ro-payment-qr{display:grid;justify-items:center;gap:8px;padding:15px;border:1px solid #e1e7ed;border-radius:8px;background:#fff;text-align:center}
+.ro-payment-qr img{display:block;width:min(100%,280px);max-height:330px;object-fit:contain}
+.ro-payment-qr strong{font-size:13px;color:#153b5b}
+.ro-payment-qr small{font-size:11px;color:#718096}
+#roPaymentProofForm{display:grid;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid #dfe6ed}
+#roPaymentProofForm label{display:grid;gap:7px;color:#183b59;font-size:13px;font-weight:700}
+#roPaymentProofForm input[type=file]{width:100%;padding:10px;border:1px dashed #b9c8d5;border-radius:7px;background:#fff}
+#roPaymentProofForm button{min-height:44px;padding:0 18px;border:0;border-radius:6px;background:#153b5b;color:#fff;font-weight:700}
+#roPaymentProofForm button:disabled{opacity:.6}
+#roPaymentProofMessage{font-size:13px;line-height:1.5}
+@media(max-width:640px){.ro-payment-summary{grid-template-columns:1fr}#adPaymentCheckout{padding:15px}.ro-payment-amount strong{font-size:22px}}
+
 </style>
 </head><body><div class="topbar"><div class="container topbar-inner"><span>KEMITRAAN</span><span id="dateNow"></span></div></div><header class="header"><div class="container header-main"><a class="brand" href="index.html"><img src="assets/img/logo.svg" alt=""><span><b>RUANG OPINI</b><small>SUARA PENDIDIKAN INDONESIA</small></span></a></div><nav class="nav"><div class="container nav-links"><a href="index.html">Beranda</a><a href="berita.html">Berita</a><a href="tentang.html">Tentang kami</a></div></nav></header><main class="container page-content"><span class="eyebrow">RUANG KEMITRAAN</span><h1>Berkomunikasi dengan pembaca pendidikan.</h1><p class="lead">RUANG OPINI menyediakan ruang promosi yang relevan untuk program, kegiatan, dan layanan pendidikan. Semua materi iklan ditinjau sebelum ditayangkan.</p><div class="ad-placements">
 <article class="ad-placement-card"><b>01 · HALAMAN UTAMA</b><h2>Banner Beranda</h2><p>Penempatan pada area promosi halaman utama RUANG OPINI.</p><span class="ad-price">Rp. 500.000,- <small>/ 30 hari</small></span></article>
@@ -82,5 +104,32 @@
 <div id="adInquiryPreview" hidden><img id="adInquiryPreviewImage" alt="Pratinjau banner" style="max-width:100%;max-height:260px;object-fit:contain"></div>
 <label>URL tujuan (opsional)<input name="target_url" type="url" placeholder="https://..."></label>
 <label>Keterangan tambahan<textarea name="notes" rows="4" maxlength="2000"></textarea></label>
-<button class="button button-navy" type="submit">Kirim Permohonan Iklan →</button><p id="adInquiryMessage" role="status" aria-live="polite"></p>
-</form></section></main><footer class="footer"><div class="container footer-bottom">© <span data-year></span> RUANG OPINI</div></footer><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="assets/js/config.js"></script><script src="assets/js/client.js"></script><script src="assets/js/ad-inquiry.js"></script></body></html>
+<button class="button button-navy" type="submit">Lanjutkan ke pembayaran →</button><p id="adInquiryMessage" role="status" aria-live="polite"></p>
+</form>
+<section id="adPaymentCheckout" hidden aria-live="polite">
+  <h3>Instruksi pembayaran iklan</h3>
+  <p id="roPaymentOrderText">Permohonan iklan berhasil dibuat.</p>
+  <div class="ro-payment-summary">
+    <div class="ro-payment-amount">
+      <small>Nominal yang harus dibayar</small>
+      <strong id="roPaymentAmount">Rp. 0,-</strong>
+      <small>Tarif paket + kode pembayaran tiga digit</small>
+      <span class="ro-payment-token" id="roPaymentToken">000</span>
+      <p id="roPaymentInstruction" style="font-size:13px;line-height:1.6;color:#526579"></p>
+    </div>
+    <div class="ro-payment-qr">
+      <img id="roPaymentQrisImage" alt="QRIS Statis resmi untuk pembayaran RUANG OPINI">
+      <strong id="roPaymentMerchant">RUANG OPINI</strong>
+      <small>QRIS Statis · masukkan nominal total secara manual</small>
+    </div>
+  </div>
+  <form id="roPaymentProofForm">
+    <label>Unggah bukti pembayaran *
+      <input id="roPaymentProofFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" required>
+      <small>JPG, PNG, WEBP, atau PDF. Maksimal 8 MB. Bukti disimpan secara privat dan hanya dapat dibuka pengelola.</small>
+    </label>
+    <button type="submit">Kirim bukti pembayaran</button>
+    <p id="roPaymentProofMessage" role="status" aria-live="polite"></p>
+  </form>
+</section>
+</section></main><footer class="footer"><div class="container footer-bottom">© <span data-year></span> RUANG OPINI</div></footer><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="assets/js/config.js"></script><script src="assets/js/client.js"></script><script src="assets/js/ad-inquiry.js"></script></body></html>
