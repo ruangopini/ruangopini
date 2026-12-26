@@ -289,6 +289,25 @@ function getPublicExcerpt(raw){
       }
     }catch(e){console.warn('Iklan artikel tidak dapat dimuat:',e?.message||e);}
   }
-  const {data:more}=await RO.articles(4);
-  if(related)related.innerHTML=(more||[]).filter(x=>x.id!==id).slice(0,3).map(RO.card).join('');
+  // Artikel terkait diambil langsung dari artikel terbit. Tidak ada batas umur artikel;
+  // halaman detail tetap dapat dibuka selama record berstatus published masih tersimpan.
+  if(related&&RO.client){
+    try{
+      const {data:more,error:relatedError}=await RO.client.from('articles')
+        .select('*')
+        .eq('status','published')
+        .neq('id',id)
+        .order('published_at',{ascending:false,nullsFirst:false})
+        .order('created_at',{ascending:false})
+        .limit(12);
+      if(relatedError)throw relatedError;
+      const candidates=more||[];
+      const sameCategory=candidates.filter(item=>item.category===data.category);
+      const otherCategory=candidates.filter(item=>item.category!==data.category);
+      related.innerHTML=[...sameCategory,...otherCategory].slice(0,3).map(RO.card).join('');
+    }catch(error){
+      console.warn('Berita terkait belum dapat dimuat:',error?.message||error);
+      related.innerHTML='';
+    }
+  }
 })();

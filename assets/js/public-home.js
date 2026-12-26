@@ -71,19 +71,40 @@ function bindAdClicks(root=document){
 (async()=>{
   const latest=RO.$('#homeLatest');
   const opinions=RO.$('#homeOpinions');
-  const {data,error}=await RO.articles(12);
+  if(!latest||!opinions){
+    console.error('Elemen daftar berita beranda tidak ditemukan.');
+    return;
+  }
 
-  if(error){
+  // Ambil berita terbaru dan opini secara terpisah.
+  // Dengan begitu, opini tidak hilang dari beranda hanya karena
+  // lebih dari 12 berita kategori lain terbit setelahnya.
+  const [latestResult,opinionResult]=await Promise.all([
+    RO.articles(3),
+    RO.client
+      ?RO.client.from('articles').select('*')
+        .eq('status','published')
+        .eq('category','Opini')
+        .order('published_at',{ascending:false,nullsFirst:false})
+        .order('created_at',{ascending:false})
+        .limit(4)
+      :Promise.resolve({data:[],error:null})
+  ]);
+
+  if(latestResult.error){
     RO.showConfigMessage(latest);
     RO.showConfigMessage(opinions);
     return;
   }
 
-  const rows=data||[];
-  latest.innerHTML=rows.slice(0,3).map(RO.card).join('')||
+  const rows=latestResult.data||[];
+  latest.innerHTML=rows.map(RO.card).join('')||
     '<div class="empty-state"><strong>Belum ada berita terbit.</strong><p>Berita akan ditampilkan setelah disetujui redaksi.</p></div>';
 
-  const opinion=rows.filter(a=>a.category==='Opini').slice(0,4);
+  if(opinionResult.error){
+    console.warn('Opini beranda tidak dapat dimuat:',opinionResult.error.message);
+  }
+  const opinion=opinionResult.data||[];
   opinions.innerHTML=opinion.map(a=>
     `<a class="opinion-row" href="artikel.html?id=${encodeURIComponent(a.id)}"><small>${RO.fmtDate(a.published_at)}</small><strong>${RO.esc(a.title)}</strong><span>↗</span></a>`
   ).join('')||'<div class="empty-state">Belum ada kolom opini yang diterbitkan.</div>';

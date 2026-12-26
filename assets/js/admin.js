@@ -8,7 +8,8 @@
   const $=RO.$,$$=RO.$$;
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],
-    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5
+    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5,
+    articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0
   };
 
   const loginScreen=$('#loginScreen'),app=$('#adminApp'),alertBox=$('#adminAlert');
@@ -247,12 +248,16 @@
     try{
       const editorial=['super_admin','editor','reporter'].includes(state.profile.role);
 
-      const [a,staff]=await Promise.all([
-        RO.client.from('articles').select('id,status,title,created_at',{count:'exact'}),
+      const [publishedStat,reviewStat,staff]=await Promise.all([
+        RO.client.from('articles').select('id',{count:'exact',head:true})
+          .eq('status','published'),
+        RO.client.from('articles').select('id',{count:'exact',head:true})
+          .in('status',['review','draft','approved']),
         RO.client.from('ai_employees').select('code,name,is_active').order('sort_order')
       ]);
 
-      if(a.error)throw a.error;
+      if(publishedStat.error)throw publishedStat.error;
+      if(reviewStat.error)throw reviewStat.error;
       if(staff.error)throw staff.error;
 
       let sr=[],aiCount=0;
@@ -275,10 +280,10 @@
         aiCount=ai.count||0;
       }
 
-      const ar=a.data||[];
-
-      $('#statPublished').textContent=ar.filter(x=>x.status==='published').length;
-      $('#statReview').textContent=ar.filter(x=>['review','draft','approved'].includes(x.status)).length;
+      // Gunakan COUNT dari database agar angka tetap akurat saat arsip melewati
+      // batas maksimum baris yang biasa dikembalikan dalam satu respons REST.
+      $('#statPublished').textContent=publishedStat.count||0;
+      $('#statReview').textContent=reviewStat.count||0;
       $('#statSubmissions').textContent=editorial
         ?sr.filter(x=>!['rejected','published'].includes(x.status)).length:'—';
       $('#statAiToday').textContent=editorial?aiCount:'—';
@@ -325,34 +330,90 @@
 
   async function loadArticles(){
     const host=$('#articleTable');
+    if(!host)return;
     host.textContent='Memuat artikel…';
 
+    const requestId=++state.articleLoadRequest;
     try{
-      let q=RO.client.from('articles')
-        .select('id,title,category,status,author_name,created_at,published_at')
-        .order('created_at',{ascending:false}).limit(100);
+      const pageSize=state.articlePageSize;
+      const from=state.articlePage*pageSize;
+      const to=from+pageSize-1;
+      const statusFilter=$('#articleStatusFilter')?.value||'';
+      const searchTerm=String($('#articleSearch')?.value||'')
+        .trim().replace(/[%_]/g,' ').replace(/\s+/g,' ').slice(0,100);
 
-      const sf=$('#articleStatusFilter').value;
-      if(sf)q=q.eq('status',sf);
+      let query=RO.client.from('articles')
+        .select('id,title,category,status,author_name,created_at,published_at',{count:'exact'})
+        .order('created_at',{ascending:false});
 
-      const {data,error}=await q;
+      if(statusFilter)query=query.eq('status',statusFilter);
+      if(searchTerm)query=query.ilike('title',`%${searchTerm}%`);
+
+      const {data,error,count}=await query.range(from,to);
+      if(requestId!==state.articleLoadRequest)return;
       if(error)throw error;
+
+      state.articleCount=Number(count||0);
+      const lastPage=Math.max(0,Math.ceil(state.articleCount/pageSize)-1);
+      if(state.articlePage>lastPage){
+        state.articlePage=lastPage;
+        return loadArticles();
+      }
 
       state.articles=data||[];
       renderArticles();
-
+      renderArticlePagination();
     }catch(e){
+      if(requestId!==state.articleLoadRequest)return;
       host.textContent=e.message;
       reportError(e);
     }
   }
 
-  function renderArticles(){
-    const q=$('#articleSearch').value.toLowerCase();
-    const rows=state.articles.filter(a=>
-      String(a.title||'').toLowerCase().includes(q)
-    );
+  function renderArticlePagination(){
+    let pager=document.getElementById('articlePagination');
+    const host=$('#articleTable');
+    if(!host)return;
+    if(!pager){
+      pager=document.createElement('nav');
+      pager.id='articlePagination';
+      pager.className='ro-admin-pagination';
+      pager.setAttribute('aria-label','Navigasi daftar artikel');
+      host.insertAdjacentElement('afterend',pager);
+      if(!document.getElementById('roAdminPaginationStyle')){
+        const style=document.createElement('style');
+        style.id='roAdminPaginationStyle';
+        style.textContent=`
+          .ro-admin-pagination{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:14px 0 22px}
+          .ro-admin-pagination button{border:1px solid #d5dee6;border-radius:6px;padding:8px 13px;background:#fff;color:#153b5b;font-weight:700;cursor:pointer}
+          .ro-admin-pagination button:disabled{opacity:.45;cursor:not-allowed}
+          .ro-admin-pagination span{font-size:12px;color:#667789}
+        `;
+        document.head.appendChild(style);
+      }
+    }
 
+    const pages=Math.max(1,Math.ceil(state.articleCount/state.articlePageSize));
+    pager.innerHTML=`
+      <button type="button" data-article-prev ${state.articlePage<=0?'disabled':''}>← Sebelumnya</button>
+      <span>Halaman ${state.articlePage+1} dari ${pages} · ${state.articleCount.toLocaleString('id-ID')} artikel</span>
+      <button type="button" data-article-next ${state.articlePage+1>=pages?'disabled':''}>Berikutnya →</button>
+    `;
+    pager.hidden=state.articleCount<=state.articlePageSize;
+
+    pager.querySelector('[data-article-prev]')?.addEventListener('click',()=>{
+      if(state.articlePage>0){state.articlePage--;loadArticles();}
+    });
+    pager.querySelector('[data-article-next]')?.addEventListener('click',()=>{
+      if((state.articlePage+1)*state.articlePageSize<state.articleCount){
+        state.articlePage++;
+        loadArticles();
+      }
+    });
+  }
+
+  function renderArticles(){
+    const rows=state.articles;
     const isSuperAdmin=state.profile?.role==='super_admin';
 
     $('#articleTable').innerHTML=`
@@ -369,7 +430,6 @@
         <tbody>
           ${rows.map(a=>{
             const id=RO.esc(a.id);
-
             return `
               <tr>
                 <td>
@@ -381,36 +441,23 @@
                 <td>${date(a.created_at)}</td>
                 <td>
                   <div class="table-actions">
-                    <button type="button" class="tiny-button"
-                      data-edit-article="${id}">Edit</button>
-
+                    <button type="button" class="tiny-button" data-edit-article="${id}">Edit</button>
                     ${a.status==='draft'?`
-                      <button type="button" class="tiny-button primary"
-                        data-submit-review="${id}">Ajukan review</button>
+                      <button type="button" class="tiny-button primary" data-submit-review="${id}">Ajukan review</button>
                     `:''}
-
                     ${a.status==='review'?`
-                      <button type="button" class="tiny-button primary"
-                        data-approve-article="${id}">Setujui</button>
-                      <button type="button" class="tiny-button"
-                        data-return-draft="${id}">Kembalikan ke Draft</button>
+                      <button type="button" class="tiny-button primary" data-approve-article="${id}">Setujui</button>
+                      <button type="button" class="tiny-button" data-return-draft="${id}">Kembalikan ke Draft</button>
                     `:''}
-
                     ${a.status==='approved'?`
-                      <button type="button" class="tiny-button primary"
-                        data-publish-article="${id}">Terbitkan</button>
-                      <button type="button" class="tiny-button"
-                        data-return-draft="${id}">Kembalikan ke Draft</button>
+                      <button type="button" class="tiny-button primary" data-publish-article="${id}">Terbitkan</button>
+                      <button type="button" class="tiny-button" data-return-draft="${id}">Kembalikan ke Draft</button>
                     `:''}
-
                     ${a.status==='published'?`
-                      <button type="button" class="tiny-button primary"
-                        data-unpublish-article="${id}">Tarik Publikasi</button>
+                      <button type="button" class="tiny-button primary" data-unpublish-article="${id}">Tarik Publikasi</button>
                     `:''}
-
-                    ${isSuperAdmin?`
-                      <button type="button" class="tiny-button"
-                        data-delete-article="${id}">Hapus</button>
+                    ${isSuperAdmin&&a.status!=='published'&&!a.published_at?`
+                      <button type="button" class="tiny-button" data-delete-article="${id}">Hapus</button>
                     `:''}
                   </div>
                 </td>
@@ -424,35 +471,38 @@
     $$('[data-edit-article]').forEach(b=>
       b.addEventListener('click',()=>editArticle(b.dataset.editArticle))
     );
-
     $$('[data-submit-review]').forEach(b=>
       b.addEventListener('click',()=>setArticleStatus(b.dataset.submitReview,'review'))
     );
-
     $$('[data-approve-article]').forEach(b=>
       b.addEventListener('click',()=>setArticleStatus(b.dataset.approveArticle,'approved'))
     );
-
     $$('[data-publish-article]').forEach(b=>
       b.addEventListener('click',()=>setArticleStatus(b.dataset.publishArticle,'published'))
     );
-
     $$('[data-return-draft]').forEach(b=>
       b.addEventListener('click',()=>setArticleStatus(b.dataset.returnDraft,'draft'))
     );
-
     $$('[data-unpublish-article]').forEach(b=>
       b.addEventListener('click',()=>setArticleStatus(b.dataset.unpublishArticle,'draft'))
     );
-
     $$('[data-delete-article]').forEach(b=>
       b.addEventListener('click',()=>deleteArticle(b.dataset.deleteArticle))
     );
   }
 
-  $('#articleSearch').addEventListener('input',renderArticles);
-  $('#articleStatusFilter').addEventListener('change',loadArticles);
+  let articleSearchDelay=null;
+  $('#articleSearch').addEventListener('input',()=>{
+    window.clearTimeout(articleSearchDelay);
+    state.articlePage=0;
+    articleSearchDelay=window.setTimeout(loadArticles,300);
+  });
+  $('#articleStatusFilter').addEventListener('change',()=>{
+    state.articlePage=0;
+    loadArticles();
+  });
   $('#refreshArticles').addEventListener('click',loadArticles);
+
 
   const articleModal=$('#articleEditor');
   const articleForm=$('#articleForm');
@@ -631,6 +681,39 @@
     const row=state.articles.find(x=>String(x.id)===String(id));
     if(!row)return reportError(new Error('Artikel tidak ditemukan. Muat ulang daftar.'));
 
+    // Arsip yang pernah terbit dilindungi dari penghapusan permanen,
+    // termasuk ketika status penayangannya sudah ditarik kembali.
+    if(row.status==='published'||row.published_at){
+      return reportError(new Error(
+        'Artikel yang sudah pernah diterbitkan dilindungi sebagai arsip RUANG OPINI dan tidak dapat dihapus permanen melalui panel ini.'
+      ));
+    }
+
+    // Periksa juga audit lama, untuk artikel yang mungkin pernah ditarik
+    // sebelum published_at mulai dipertahankan oleh versi admin ini.
+    const {data:publicationHistory,error:historyError}=await RO.client
+      .from('audit_logs')
+      .select('details')
+      .eq('entity_type','article')
+      .eq('entity_id',id)
+      .eq('action','article_status_changed')
+      .limit(100);
+
+    if(historyError){
+      return reportError(new Error(
+        'Riwayat publikasi tidak dapat diperiksa. Penghapusan dibatalkan demi keamanan arsip.'
+      ));
+    }
+
+    const wasPublished=(publicationHistory||[]).some(entry=>
+      entry.details&&entry.details.status==='published'
+    );
+    if(wasPublished){
+      return reportError(new Error(
+        'Artikel ini tercatat pernah diterbitkan. Artikel dilindungi dan tidak dapat dihapus permanen melalui panel.'
+      ));
+    }
+
     if(!confirm(
       `HAPUS ARTIKEL SECARA PERMANEN?\n\nJudul: ${row.title}\nStatus: ${row.status}\n\nTindakan ini tidak dapat dibatalkan.`
     ))return;
@@ -677,7 +760,8 @@
     const payload={status};
 
     if(status==='published')payload.published_at=new Date().toISOString();
-    else if(status==='draft')payload.published_at=null;
+    // Saat publikasi ditarik, pertahankan published_at sebagai jejak bahwa
+    // artikel pernah terbit. Ini membantu melindungi arsip dari penghapusan.
 
     const {error}=await RO.client.from('articles').update(payload).eq('id',id);
     if(error){
@@ -1880,7 +1964,8 @@
   $('#aiTaskForm').addEventListener('submit',async e=>{
     e.preventDefault();
 
-    const f=new FormData(e.currentTarget);
+    const taskForm=e.currentTarget;
+    const f=new FormData(taskForm);
     const msg=$('#aiTaskMessage');
     const btn=$('#runAiButton');
 
@@ -1967,8 +2052,8 @@
         status:data.status||'review'
       });
 
-      e.currentTarget.elements.topic.value='';
-      e.currentTarget.elements.source_urls.value='';
+      taskForm.elements.topic.value='';
+      taskForm.elements.source_urls.value='';
 
       await loadAI();
       await loadOverview();
@@ -2700,7 +2785,7 @@
         mime_type:file.type,size:file.size
       });
 
-      e.currentTarget.reset();
+      $('#mediaForm').reset();
       loadMedia();
 
     }catch(err){
