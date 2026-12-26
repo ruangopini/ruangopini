@@ -2153,6 +2153,24 @@
   // MANAJEMEN IKLAN
   // =========================================================
 
+  // Tarif resmi RUANG OPINI: berlaku untuk masa tayang 30 hari.
+  const adPlacementInfo={
+    homepage_banner:{label:'Banner Beranda',price:500000},
+    sidebar:{label:'Sidebar',price:400000},
+    in_article:{label:'Di dalam artikel',price:300000},
+    mobile_banner:{label:'Banner Mobile',price:200000}
+  };
+  function adPlacementLabel(code){
+    return adPlacementInfo[code]?.label||'Posisi belum dikenali';
+  }
+  function adPlacementPrice(code){
+    const amount=adPlacementInfo[code]?.price;
+    return amount==null?'Tarif belum ditetapkan':`Rp. ${amount.toLocaleString('id-ID')},- / 30 hari`;
+  }
+  function adPlacementSummary(code){
+    return `<strong>${RO.esc(adPlacementLabel(code))}</strong><br><span class="ad-price-tag">${RO.esc(adPlacementPrice(code))}</span>`;
+  }
+
   async function loadAds(){
     const host=$('#adTable');
 
@@ -2168,7 +2186,7 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Promosi</th><th>Pengiklan</th><th>Penempatan</th>
+              <th>Promosi</th><th>Pengiklan</th><th>Posisi &amp; Tarif</th>
               <th>URL tujuan</th><th>Periode</th><th>Pembayaran</th><th>Status</th>
             </tr>
           </thead>
@@ -2177,7 +2195,7 @@
               <tr>
                 <td><strong>${RO.esc(a.title)}</strong></td>
                 <td>${RO.esc(a.advertiser_name)}</td>
-                <td>${RO.esc(a.placement)}</td>
+                <td>${adPlacementSummary(a.placement)}</td>
                 <td>${a.target_url?`<a href="${RO.esc(a.target_url)}" target="_blank" rel="noopener">Buka URL ↗</a>`:'<small>Tanpa tautan</small>'}</td>
                 <td>${date(a.starts_at)} – ${date(a.ends_at)}</td>
                 <td>
@@ -2237,12 +2255,12 @@
         return;
       }
       host.innerHTML=`<div class="table-scroll"><table class="data-table">
-        <thead><tr><th>Pemesan</th><th>Kontak</th><th>Promosi / Banner</th><th>Posisi</th><th>Periode</th><th>Status</th></tr></thead>
+        <thead><tr><th>Pemesan</th><th>Kontak</th><th>Promosi / Banner</th><th>Posisi &amp; Tarif</th><th>Periode</th><th>Status</th></tr></thead>
         <tbody>${rows.map(x=>`<tr>
           <td><strong>${RO.esc(x.advertiser_name)}</strong><br><small>${RO.esc(x.organization_name||'')}</small></td>
           <td><a href="https://wa.me/${RO.esc(String(x.whatsapp||'').replace(/\D/g,''))}" target="_blank" rel="noopener">WhatsApp ${RO.esc(x.whatsapp||'')} ↗</a><br><small>${RO.esc(x.email||'')}</small></td>
           <td><strong>${RO.esc(x.title)}</strong><br><a href="${RO.esc(x.image_url)}" target="_blank" rel="noopener">Lihat banner ↗</a>${x.target_url?`<br><a href="${RO.esc(x.target_url)}" target="_blank" rel="noopener">URL tujuan ↗</a>`:''}</td>
-          <td>${RO.esc(x.placement)}</td>
+          <td>${adPlacementSummary(x.placement)}</td>
           <td>${RO.esc(x.requested_start)} – ${RO.esc(x.requested_end)}</td>
           <td><select class="status-select" data-inquiry-status="${RO.esc(x.id)}">
             <option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option>
