@@ -161,7 +161,11 @@
               style="display:block;width:100%;max-width:420px;max-height:240px;object-fit:cover;border-radius:12px;border:1px solid #dbe2e8">
             <button type="button" class="button button-outline" id="removeArticleCover" style="margin-top:8px">Hapus gambar pilihan</button>
           </div>
-          <label>Lokasi (opsional)<input name="location" maxlength="160"></label>
+          <div class="article-location-tools">
+            <label for="articleLocationInput">Lokasi (opsional)<input id="articleLocationInput" name="location" maxlength="240" autocomplete="off" placeholder="Akan diisi dari sumber jika terdeteksi"></label>
+            <button type="button" class="button button-outline button-compact" id="detectArticleLocation">Deteksi lokasi AI</button>
+          </div>
+          <p class="article-location-message helper-note" id="articleLocationMessage" role="status" aria-live="polite">AI akan mencari lokasi yang benar-benar disebut dalam sumber, lalu mencocokkannya dengan data wilayah Indonesia.</p>
           <label>Isi artikel *<textarea name="body" rows="12" required></textarea></label>
           <label>Sumber / referensi (satu URL per baris)<textarea name="source_urls" rows="3" placeholder="https://sumber-resmi.go.id"></textarea></label>
           <div class="modal-actions">
@@ -561,45 +565,7 @@
         <div><span class="eyebrow">AKUNTABILITAS</span><h2>Log aktivitas</h2><p>Riwayat tindakan penting dalam pengelolaan redaksi.</p></div>
         <button class="button button-outline" id="refreshAudit">Muat ulang</button>
       </div>
-
-      <section class="panel audit-retention-panel" aria-labelledby="auditRetentionTitle">
-        <div class="audit-retention-heading">
-          <div><span class="eyebrow">PENGELOLAAN PENYIMPANAN</span><h3 id="auditRetentionTitle">Retensi log aktivitas</h3><p>Log kedaluwarsa dibersihkan otomatis setiap hari. Pembersihan hanya menghapus baris pada tabel <code>audit_logs</code>.</p></div>
-          <span class="audit-retention-badge">Otomatis setiap hari</span>
-        </div>
-        <div class="audit-protection-note"><strong>Perlindungan data utama</strong><span>Berita, foto/video, komentar, iklan, data pengguna, dan arsip pekerjaan AI tidak dihapus oleh pembersihan log ini.</span></div>
-        <form id="auditRetentionForm" class="audit-retention-form">
-          <div class="audit-retention-grid">
-            <label>Log aktivitas umum
-              <select name="standard_retention_days">
-                <option value="30">30 hari</option><option value="60">60 hari</option><option value="90" selected>90 hari</option><option value="180">180 hari</option><option value="365">365 hari</option>
-              </select>
-              <small>Contoh: login, tugas AI, RSS Scout, perubahan status, dan aktivitas rutin.</small>
-            </label>
-            <label>Pengaturan redaksi &amp; penghapusan media
-              <select name="important_retention_days">
-                <option value="90">90 hari</option><option value="180" selected>180 hari</option><option value="365">365 hari</option><option value="730">730 hari</option>
-              </select>
-              <small>Catatan perubahan pengaturan serta penghapusan media disimpan lebih lama.</small>
-            </label>
-          </div>
-          <div class="audit-retention-actions">
-            <button class="button button-orange" type="submit" id="saveAuditRetentionButton">Simpan masa simpan</button>
-            <button class="button button-danger-outline" type="button" id="cleanupAuditNow">Bersihkan log kedaluwarsa sekarang</button>
-          </div>
-          <p id="auditRetentionMessage" class="form-message" role="status" aria-live="polite"></p>
-        </form>
-        <p class="audit-retention-footnote">Pembersihan otomatis dijadwalkan setiap hari pukul 09.00 WIB. Log yang masih berada dalam masa simpan tetap dipertahankan.</p>
-      </section>
-
-      <div class="panel audit-list-panel">
-        <div class="audit-list-heading"><div><h3>Daftar aktivitas terbaru</h3><p id="auditLogCount">Memuat catatan…</p></div></div>
-        <div class="library-tools audit-filters">
-          <input id="auditSearch" type="search" placeholder="Cari pengguna, aksi, objek, atau detail…" aria-label="Cari log aktivitas">
-          <select id="auditCategoryFilter" aria-label="Filter kategori log"><option value="all">Semua kategori</option><option value="general">Log umum</option><option value="important">Pengaturan &amp; penghapusan media</option></select>
-        </div>
-        <div id="auditTable" class="table-panel">Memuat log…</div>
-      </div>
+      <div id="auditTable" class="panel table-panel">Memuat log…</div>
     </section>
 
   </main>
