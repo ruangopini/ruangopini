@@ -7,7 +7,7 @@
 
   const $=RO.$,$$=RO.$$;
   const state={
-    user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],
+    user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],rejectedAdInquiries:[],
     aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5,
     articlePage:0,articlePageSize:25,articleCount:0,articleLoadRequest:0
   };
@@ -2175,22 +2175,27 @@
     const host=$('#adTable');
 
     try{
-      const {data,error}=await RO.client.from('ads')
-        .select('*').order('created_at',{ascending:false});
+      const [{data,error},{data:inquiryData,error:inquiryError}]=await Promise.all([
+        RO.client.from('ads').select('*').order('created_at',{ascending:false}),
+        RO.client.from('ad_inquiries').select('id').eq('status','rejected')
+      ]);
 
       if(error)throw error;
+      if(inquiryError)throw inquiryError;
 
       state.ads=data||[];
       const rejectedAds=state.ads.filter(a=>a.status==='rejected');
+      state.rejectedAdInquiries=inquiryData||[];
+      const rejectedTotal=rejectedAds.length+state.rejectedAdInquiries.length;
 
       host.innerHTML=`
         <div class="ad-table-toolbar">
           <div>
             <strong>Daftar iklan</strong>
-            <small>${state.ads.length} iklan terdaftar · ${rejectedAds.length} ditolak</small>
+            <small>${state.ads.length} iklan terdaftar · ${rejectedAds.length} iklan ditolak · ${state.rejectedAdInquiries.length} permohonan ditolak</small>
           </div>
-          <button type="button" class="button button-danger-outline" id="deleteRejectedAdsButton" ${rejectedAds.length?'':'disabled'}>
-            Hapus iklan ditolak (${rejectedAds.length})
+          <button type="button" class="button button-danger-outline" id="deleteRejectedAdsButton" ${rejectedTotal?'':'disabled'}>
+            Hapus semua data ditolak (${rejectedTotal})
           </button>
         </div>
         <div class="table-scroll"><table class="data-table">
@@ -2253,16 +2258,27 @@
   }
 
   async function deleteRejectedAds(){
-    const rejectedAds=state.ads.filter(a=>a.status==='rejected');
-    const total=rejectedAds.length;
+    // Ambil ulang data terbaru agar hitungan tidak bergantung pada tampilan lama.
+    const [{data:rejectedAds,error:adsReadError},{data:rejectedInquiries,error:inquiriesReadError}]=await Promise.all([
+      RO.client.from('ads').select('id').eq('status','rejected'),
+      RO.client.from('ad_inquiries').select('id').eq('status','rejected')
+    ]);
+    if(adsReadError)throw adsReadError;
+    if(inquiriesReadError)throw inquiriesReadError;
+
+    const adCount=(rejectedAds||[]).length;
+    const inquiryCount=(rejectedInquiries||[]).length;
+    const total=adCount+inquiryCount;
     if(!total){
-      alertMsg('Tidak ada iklan berstatus ditolak untuk dihapus.');
+      alertMsg('Tidak ada iklan atau permohonan berstatus ditolak untuk dihapus.');
+      await loadAds();
       return;
     }
 
     const approved=window.confirm(
-      `Hapus permanen ${total} iklan yang berstatus DITOLAK?\n\n`+
-      'Hanya data pada tabel iklan dengan status ditolak yang akan dihapus. Iklan aktif, jeda, menunggu, dan berakhir tidak akan terpengaruh. Tindakan ini tidak dapat dibatalkan.'
+      `Hapus permanen ${total} data yang ditolak?\n\n`+
+      `• ${adCount} iklan ditolak\n• ${inquiryCount} permohonan iklan ditolak\n\n`+
+      'Hanya data berstatus ditolak pada tabel ads dan ad_inquiries yang dihapus. Data dengan status lain tidak terpengaruh. Tindakan ini tidak dapat dibatalkan.'
     );
     if(!approved)return;
 
@@ -2270,16 +2286,20 @@
     if(button){button.disabled=true;button.textContent='Menghapus…';}
 
     try{
-      const {error}=await RO.client.from('ads')
-        .delete().eq('status','rejected');
-      if(error)throw error;
+      const results=await Promise.all([
+        adCount?RO.client.from('ads').delete().eq('status','rejected'):Promise.resolve({error:null}),
+        inquiryCount?RO.client.from('ad_inquiries').delete().eq('status','rejected'):Promise.resolve({error:null})
+      ]);
+      const failed=results.find(result=>result.error);
+      if(failed)throw failed.error;
 
-      await audit('rejected_ads_bulk_deleted','ad',null,{deleted_count:total});
-      alertMsg(`${total} iklan yang ditolak berhasil dihapus.`);
-      await loadAds();
+      if(adCount)await audit('rejected_ads_bulk_deleted','ad',null,{deleted_count:adCount});
+      if(inquiryCount)await audit('rejected_ad_inquiries_bulk_deleted','ad_inquiry',null,{deleted_count:inquiryCount});
+      alertMsg(`${total} data ditolak berhasil dihapus (${adCount} iklan dan ${inquiryCount} permohonan).`);
+      await Promise.all([loadAds(),loadAdInquiries()]);
     }catch(e){
       reportError(e);
-      if(button){button.disabled=false;button.textContent=`Hapus iklan ditolak (${total})`;}
+      if(button){button.disabled=false;button.textContent=`Hapus semua data ditolak (${total})`;}
     }
   }
 
