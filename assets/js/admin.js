@@ -8,7 +8,7 @@
   const $=RO.$,$$=RO.$$;
   const state={
     user:null,profile:null,articles:[],submissions:[],staff:[],ads:[],
-    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:2
+    aiRuns:[],aiTestRuns:[],aiTodayCount:0,aiDailyTarget:1,aiDailyMax:5
   };
 
   const loginScreen=$('#loginScreen'),app=$('#adminApp'),alertBox=$('#adminAlert');
@@ -1519,7 +1519,7 @@
 
   function updateAiQuotaUi(){
     const count=state.aiTodayCount;
-    const max=Math.max(1,Math.min(2,Number(state.aiDailyMax)||2));
+    const max=Math.max(1,Math.min(100,Number(state.aiDailyMax)||5));
 
     $('#aiTodayCount').textContent=count;
 
@@ -1780,11 +1780,13 @@
 
       if(settings.error)throw settings.error;
 
-      state.aiDailyTarget=Math.max(1,Math.min(2,Number(settings.data?.ai_daily_target)||1));
-      state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(2,Number(settings.data?.ai_daily_max)||2));
+      state.aiDailyTarget=Math.max(1,Math.min(100,Number(settings.data?.ai_daily_target)||1));
+      state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(settings.data?.ai_daily_max)||5));
 
       const quotaLabel=$('#aiQuotaLabel');
       if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
+      const policy=$('.ai-policy-banner');
+      if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
 
       ensureScoutTestPanel();
 
@@ -1986,68 +1988,8 @@
   // MANAJEMEN IKLAN
   // =========================================================
 
-  // Mengambil path banner dari URL publik bucket media.
-  function getAdStoragePath(imageUrl){
-    if(!imageUrl)return null;
-    const marker='/storage/v1/object/public/ruang-opini-media/';
-    const index=String(imageUrl).indexOf(marker);
-    if(index<0)return null;
-    try{return decodeURIComponent(String(imageUrl).slice(index+marker.length));}
-    catch(_){return String(imageUrl).slice(index+marker.length);}
-  }
-
-  async function removeAdStorageFile(imageUrl){
-    const path=getAdStoragePath(imageUrl);
-    if(!path)return;
-    const {error}=await RO.client.storage.from('ruang-opini-media').remove([path]);
-    if(error)console.warn('Banner iklan gagal dibersihkan:',error.message);
-  }
-
-  async function deleteAdRecord(ad,reason='manual'){
-    if(state.profile?.role!=='super_admin'){
-      throw new Error('Hanya Super Admin yang dapat menghapus iklan.');
-    }
-    const {error}=await RO.client.from('ads').delete().eq('id',ad.id);
-    if(error)throw error;
-
-    await removeAdStorageFile(ad.image_url);
-    await audit('ad_deleted','ad',ad.id,{
-      title:ad.title||null,
-      status:ad.status||null,
-      reason
-    });
-  }
-
-  async function cleanupAds(){
-    if(state.profile?.role!=='super_admin')return 0;
-    const now=Date.now();
-    const expiredOrRejected=state.ads.filter(ad=>{
-      const end=ad.ends_at?new Date(ad.ends_at).getTime():NaN;
-      return ad.status==='rejected' ||
-        ad.status==='expired' ||
-        (Number.isFinite(end)&&end<now);
-    });
-    if(!expiredOrRejected.length)return 0;
-
-    const removed=[];
-    for(const ad of expiredOrRejected){
-      try{
-        await deleteAdRecord(ad,ad.status==='rejected'?'auto_rejected':'auto_expired');
-        removed.push(String(ad.id));
-      }catch(error){
-        console.warn('Iklan lama belum dapat dihapus:',ad.id,error?.message||error);
-      }
-    }
-    if(removed.length){
-      state.ads=state.ads.filter(ad=>!removed.includes(String(ad.id)));
-      await audit('ads_auto_cleanup','ad',null,{deleted_count:removed.length});
-    }
-    return removed.length;
-  }
-
   async function loadAds(){
     const host=$('#adTable');
-    if(!host)return;
 
     try{
       const {data,error}=await RO.client.from('ads')
@@ -2056,16 +1998,13 @@
       if(error)throw error;
 
       state.ads=data||[];
-      const cleaned=await cleanupAds();
 
       host.innerHTML=`
-        ${cleaned?`<p class="helper-note">${cleaned} iklan kedaluwarsa/ditolak dibersihkan otomatis.</p>`:''}
-        <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr>
               <th>Promosi</th><th>Pengiklan</th><th>Penempatan</th>
-              <th>URL tujuan</th><th>Periode</th><th>Pembayaran</th><th>Status</th><th>Tindakan</th>
+              <th>URL tujuan</th><th>Periode</th><th>Pembayaran</th><th>Status</th>
             </tr>
           </thead>
           <tbody>
@@ -2092,47 +2031,24 @@
                     <option value="rejected">Ditolak</option>
                   </select>
                 </td>
-                <td>
-                  ${state.profile?.role==='super_admin'?`
-                    <button type="button" class="tiny-button" data-delete-ad="${RO.esc(a.id)}">Hapus</button>
-                  `:'—'}
-                </td>
               </tr>
-            `).join('')||'<tr><td colspan="8">Belum ada iklan terdaftar.</td></tr>'}
+            `).join('')||'<tr><td colspan="7">Belum ada iklan terdaftar.</td></tr>'}
           </tbody>
         </table>
-        </div>
       `;
 
       $$('[data-ad-payment]').forEach(sel=>{
-        sel.value=state.ads.find(x=>String(x.id)===sel.dataset.adPayment)?.payment_status||'pending';
+        sel.value=state.ads.find(x=>x.id===sel.dataset.adPayment)?.payment_status||'pending';
         sel.addEventListener('change',()=>updateAd(
           sel.dataset.adPayment,{payment_status:sel.value}
         ));
       });
 
       $$('[data-ad-status]').forEach(sel=>{
-        sel.value=state.ads.find(x=>String(x.id)===sel.dataset.adStatus)?.status||'pending';
+        sel.value=state.ads.find(x=>x.id===sel.dataset.adStatus)?.status||'pending';
         sel.addEventListener('change',()=>updateAd(
           sel.dataset.adStatus,{status:sel.value}
         ));
-      });
-
-      $$('[data-delete-ad]').forEach(button=>{
-        button.addEventListener('click',async()=>{
-          const ad=state.ads.find(x=>String(x.id)===button.dataset.deleteAd);
-          if(!ad)return;
-          if(!confirm(`Hapus iklan secara permanen?\n\n${ad.title||'Tanpa judul'}\nStatus: ${ad.status||'—'}\n\nData iklan dan file banner akan dihapus. Tindakan tidak dapat dibatalkan.`))return;
-          button.disabled=true;
-          try{
-            await deleteAdRecord(ad,'manual');
-            alertMsg('Iklan dan banner berhasil dihapus.');
-            await loadAds();
-          }catch(error){
-            reportError(error);
-            button.disabled=false;
-          }
-        });
       });
 
     }catch(e){
@@ -2163,15 +2079,10 @@
           <td><strong>${RO.esc(x.title)}</strong><br><a href="${RO.esc(x.image_url)}" target="_blank" rel="noopener">Lihat banner ↗</a>${x.target_url?`<br><a href="${RO.esc(x.target_url)}" target="_blank" rel="noopener">URL tujuan ↗</a>`:''}</td>
           <td>${RO.esc(x.placement)}</td>
           <td>${RO.esc(x.requested_start)} – ${RO.esc(x.requested_end)}</td>
-          <td>
-            <select class="status-select" data-inquiry-status="${RO.esc(x.id)}">
-              <option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option>
-              <option value="approved">Disetujui</option><option value="rejected">Ditolak</option>
-            </select>
-            ${state.profile?.role==='super_admin'&&x.status==='rejected'?`
-              <button type="button" class="tiny-button" style="margin-top:6px" data-delete-ad-inquiry="${RO.esc(x.id)}">Hapus permohonan</button>
-            `:''}
-          </td>
+          <td><select class="status-select" data-inquiry-status="${RO.esc(x.id)}">
+            <option value="pending">Menunggu</option><option value="reviewing">Ditinjau</option>
+            <option value="approved">Disetujui</option><option value="rejected">Ditolak</option>
+          </select></td>
         </tr>`).join('')}</tbody></table></div>`;
       $$('[data-inquiry-status]').forEach(sel=>{
         const row=rows.find(x=>String(x.id)===sel.dataset.inquiryStatus);
@@ -2183,32 +2094,6 @@
           sel.disabled=false;
           if(updateError){reportError(updateError);sel.value=row?.status||'pending';}
           else{row.status=sel.value;alertMsg('Status permohonan diperbarui.');}
-        });
-      });
-
-      $$('[data-delete-ad-inquiry]').forEach(button=>{
-        button.addEventListener('click',async()=>{
-          if(state.profile?.role!=='super_admin'){
-            reportError(new Error('Hanya Super Admin yang dapat menghapus permohonan iklan.'));
-            return;
-          }
-          const row=rows.find(x=>String(x.id)===button.dataset.deleteAdInquiry);
-          if(!row)return;
-          if(!confirm(`Hapus permohonan iklan yang ditolak secara permanen?\\n\\n${row.title||'Tanpa judul'}\\nPemesan: ${row.advertiser_name||'—'}`))return;
-          button.disabled=true;
-          const {error:deleteError}=await RO.client.from('ad_inquiries')
-            .delete().eq('id',row.id);
-          if(deleteError){
-            reportError(deleteError);
-            button.disabled=false;
-            return;
-          }
-          await audit('ad_inquiry_deleted','ad_inquiry',row.id,{
-            title:row.title||null,
-            status:row.status||null
-          });
-          alertMsg('Permohonan iklan berhasil dihapus.');
-          await loadAdInquiries();
         });
       });
     }catch(e){
@@ -2528,6 +2413,14 @@
     ]){
       if(f.elements[k])f.elements[k].value=data[k]??'';
     }
+    state.aiDailyTarget=Math.max(1,Math.min(100,Number(data.ai_daily_target)||1));
+    state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(data.ai_daily_max)||5));
+    const quotaLabel=$('#aiQuotaLabel');
+    if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
+    const policy=$('.ai-policy-banner');
+    if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+    const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
+    if(overviewQuota)overviewQuota.textContent=`Target ${state.aiDailyTarget} · batas maksimal ${state.aiDailyMax}`;
   }
 
   $('#settingsForm').addEventListener('submit',async e=>{
@@ -2539,8 +2432,8 @@
     const msg=$('#settingsMessage');
 
     if(!Number.isInteger(target)||!Number.isInteger(max)||
-      target<1||max<1||target>2||max>2||target>max){
-      setMessage(msg,'Target dan batas maksimal harus berupa bilangan bulat 1–2. Target tidak boleh melebihi batas maksimal.','error');
+      target<1||max<1||target>100||max>100||target>max){
+      setMessage(msg,'Target dan batas maksimal harus berupa bilangan bulat 1–100. Target tidak boleh melebihi batas maksimal.','error');
       return;
     }
 
@@ -2564,6 +2457,10 @@
       updateAiQuotaUi();
       const quotaLabel=$('#aiQuotaLabel');
       if(quotaLabel)quotaLabel.textContent=` / ${max} batas harian`;
+      const policy=$('.ai-policy-banner');
+      if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${target} artikel AI/hari, batas maksimal ${max} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+      const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
+      if(overviewQuota)overviewQuota.textContent=`Target ${target} · batas maksimal ${max}`;
       setMessage(msg,'Pengaturan berhasil disimpan.','success');
       await audit('site_settings_updated','site_settings','1',payload);
     }
