@@ -17,10 +17,7 @@ function ensureAdLightbox() {
     .ro-ad-lightbox-visit{display:inline-block;background:#df8b25;color:#fff;text-decoration:none;padding:11px 18px;border-radius:6px;font-weight:800}
     .ro-ad-click{cursor:zoom-in;border:0;background:transparent;padding:0;width:100%;display:block}
     .ro-mobile-ad{display:none}
-    @media(max-width:600px){
-      .ro-mobile-ad{display:block;position:relative;margin:12px auto;max-width:100%}
-      .ro-mobile-ad .ro-ad-card img{max-height:100px}
-    }
+    @media(max-width:600px){.ro-mobile-ad{display:block;position:relative;margin:12px auto;max-width:100%}.ro-mobile-ad .ro-ad-card img{max-height:100px}}
   `;
   document.head.appendChild(style);
 
@@ -44,11 +41,9 @@ function ensureAdLightbox() {
   };
 
   box.querySelector(".ro-ad-lightbox-close").addEventListener("click", close);
-
   box.addEventListener("click", (e) => {
     if (e.target === box) close();
   });
-
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !box.hidden) close();
   });
@@ -62,9 +57,7 @@ function showAdLightbox(ad) {
 
   img.src = ad.image_url;
   img.alt = ad.title || "Iklan RUANG OPINI";
-
-  box.querySelector(".ro-ad-lightbox-title").textContent =
-    ad.title || "Iklan";
+  box.querySelector(".ro-ad-lightbox-title").textContent = ad.title || "Iklan";
 
   const visit = box.querySelector(".ro-ad-lightbox-visit");
   let target = "";
@@ -75,7 +68,6 @@ function showAdLightbox(ad) {
   } catch (_) {}
 
   visit.hidden = !target;
-
   if (target) visit.href = target;
   else visit.removeAttribute("href");
 
@@ -86,12 +78,9 @@ async function getLiveAds() {
   if (!RO.client) return [];
 
   const now = new Date().toISOString();
-
   const { data, error } = await RO.client
     .from("ads")
-    .select(
-      "id,title,image_url,target_url,placement,starts_at,ends_at,status,payment_status"
-    )
+    .select("id,title,image_url,target_url,placement,starts_at,ends_at,status,payment_status")
     .eq("status", "active")
     .eq("payment_status", "paid")
     .lte("starts_at", now)
@@ -99,7 +88,6 @@ async function getLiveAds() {
     .order("starts_at", { ascending: false });
 
   if (error) throw error;
-
   return data || [];
 }
 
@@ -120,15 +108,11 @@ function renderAdCard(ad, extraClass = "") {
 function bindAdClicks(root = document) {
   root.querySelectorAll(".ro-ad-click").forEach((btn) => {
     if (btn.dataset.bound) return;
-
     btn.dataset.bound = "1";
 
     btn.addEventListener("click", () => {
       const id = btn.dataset.adId;
-      const ad = window.__roLiveAds?.find(
-        (x) => String(x.id) === String(id)
-      );
-
+      const ad = window.__roLiveAds?.find((x) => String(x.id) === String(id));
       if (ad) showAdLightbox(ad);
     });
   });
@@ -145,24 +129,16 @@ function bindAdClicks(root = document) {
   }
 
   if (!id) {
-    host.innerHTML = `
-      <div class="empty-state">
-        <strong>Artikel tidak ditemukan.</strong>
-        <p>Silakan kembali ke arsip berita.</p>
-      </div>
-    `;
+    host.innerHTML = '<div class="empty-state"><strong>Artikel tidak ditemukan.</strong><p>Silakan kembali ke arsip berita.</p></div>';
     return;
   }
 
-  const { data, error } =
-    (await RO.client
-      ?.from("articles")
-      .select(
-        "id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at"
-      )
-      .eq("id", id)
-      .eq("status", "published")
-      .maybeSingle()) || {
+  const { data, error } = (await RO.client
+    ?.from("articles")
+    .select("id,title,category,excerpt,body,cover_image,author_name,location,source_urls,published_at")
+    .eq("id", id)
+    .eq("status", "published")
+    .maybeSingle()) || {
       data: null,
       error: new Error("Supabase belum dikonfigurasi"),
     };
@@ -190,11 +166,9 @@ function bindAdClicks(root = document) {
       </div>
     </header>
 
-    <img
-      class="article-cover"
+    <img class="article-cover"
       src="${RO.esc(data.cover_image || "assets/img/hero-education.svg")}"
-      alt="${RO.esc(data.title)}"
-    >
+      alt="${RO.esc(data.title)}">
 
     <div class="article-body-layout">
       <div class="article-body">
@@ -202,29 +176,16 @@ function bindAdClicks(root = document) {
           const html = RO.plainParagraphs(data.body);
           const slot = '<div id="adInArticleSlot" class="article-ad-slot"></div>';
           const parts = html.split(/(<\/p>)/i);
-
           if (parts.length > 2) parts.splice(2, 0, slot);
           else parts.push(slot);
-
           return parts.join("");
         })()}
 
         ${
           sources.length
-            ? `
-              <div class="source-list">
-                <b>Sumber dan referensi</b>
-                ${sources
-                  .map(
-                    (s) => `
-                      <a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">
-                        ${RO.esc(s)}
-                      </a>
-                    `
-                  )
-                  .join("")}
-              </div>
-            `
+            ? `<div class="source-list"><b>Sumber dan referensi</b>${sources.map(
+                (s) => `<a href="${RO.esc(s)}" rel="noopener noreferrer" target="_blank">${RO.esc(s)}</a>`
+              ).join("")}</div>`
             : ""
         }
 
@@ -244,151 +205,34 @@ function bindAdClicks(root = document) {
 
   // ==========================================
   // RUANG KOMENTAR
-  // Komentar langsung tampil setelah berhasil dikirim.
   // ==========================================
 
   const commentStyle = document.createElement("style");
   commentStyle.id = "roArticleCommentsStyle";
-
   commentStyle.textContent = `
-    .ro-comments{
-      margin:34px 0 12px;
-      padding:22px;
-      border:1px solid #e2e8ee;
-      border-radius:10px;
-      background:#fff;
-      color:#183b59
-    }
-    .ro-comments h2{
-      margin:0 0 6px;
-      font-size:23px;
-      color:#173b5b
-    }
-    .ro-comments-intro{
-      margin:0 0 18px;
-      color:#667789;
-      font-size:14px;
-      line-height:1.6
-    }
-    .ro-comment-list{
-      display:grid;
-      gap:12px;
-      margin:18px 0 24px
-    }
-    .ro-comment-item{
-      padding:14px 15px;
-      border:1px solid #e7edf2;
-      border-radius:8px;
-      background:#f9fbfc
-    }
-    .ro-comment-item strong{
-      display:block;
-      margin-bottom:5px;
-      color:#183b59
-    }
-    .ro-comment-item time{
-      display:block;
-      margin-bottom:8px;
-      color:#8793a0;
-      font-size:11px
-    }
-    .ro-comment-item p{
-      margin:0;
-      color:#34495e;
-      line-height:1.65;
-      white-space:pre-wrap;
-      overflow-wrap:anywhere
-    }
-    .ro-comment-empty{
-      padding:16px;
-      border:1px dashed #d5dfe7;
-      border-radius:8px;
-      color:#7a8794;
-      text-align:center;
-      font-size:13px
-    }
-    .ro-comment-form{
-      display:grid;
-      gap:13px;
-      border-top:1px solid #e8edf1;
-      padding-top:20px
-    }
-    .ro-comment-form label{
-      display:grid;
-      gap:7px;
-      font-size:13px;
-      font-weight:700;
-      color:#26455f
-    }
-    .ro-comment-form input,
-    .ro-comment-form textarea{
-      box-sizing:border-box;
-      width:100%;
-      min-height:44px;
-      padding:11px 12px;
-      border:1px solid #d5dee6;
-      border-radius:7px;
-      background:#fff;
-      color:#243746;
-      font:400 14px/1.5 inherit
-    }
-    .ro-comment-form textarea{
-      min-height:112px;
-      resize:vertical
-    }
-    .ro-comment-captcha{
-      display:flex;
-      align-items:center;
-      gap:10px;
-      flex-wrap:wrap
-    }
-    .ro-comment-captcha .question{
-      font-weight:800;
-      color:#173b5b;
-      background:#f0f4f7;
-      border-radius:6px;
-      padding:10px 12px
-    }
-    .ro-comment-captcha input{
-      width:110px
-    }
-    .ro-comment-submit{
-      justify-self:start;
-      border:0;
-      border-radius:6px;
-      background:#153b5b;
-      color:#fff;
-      padding:12px 18px;
-      font-weight:800;
-      cursor:pointer
-    }
-    .ro-comment-submit:disabled{
-      opacity:.65;
-      cursor:wait
-    }
-    .ro-comment-message{
-      margin:0;
-      min-height:18px;
-      font-size:13px;
-      line-height:1.5
-    }
+    .ro-comments{margin:34px 0 12px;padding:22px;border:1px solid #e2e8ee;border-radius:10px;background:#fff;color:#183b59}
+    .ro-comments h2{margin:0 0 6px;font-size:23px;color:#173b5b}
+    .ro-comments-intro{margin:0 0 18px;color:#667789;font-size:14px;line-height:1.6}
+    .ro-comment-list{display:grid;gap:12px;margin:18px 0 24px}
+    .ro-comment-item{padding:14px 15px;border:1px solid #e7edf2;border-radius:8px;background:#f9fbfc}
+    .ro-comment-item strong{display:block;margin-bottom:5px;color:#183b59}
+    .ro-comment-item time{display:block;margin-bottom:8px;color:#8793a0;font-size:11px}
+    .ro-comment-item p{margin:0;color:#34495e;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+    .ro-comment-empty{padding:16px;border:1px dashed #d5dfe7;border-radius:8px;color:#7a8794;text-align:center;font-size:13px}
+    .ro-comment-form{display:grid;gap:13px;border-top:1px solid #e8edf1;padding-top:20px}
+    .ro-comment-form label{display:grid;gap:7px;font-size:13px;font-weight:700;color:#26455f}
+    .ro-comment-form input,.ro-comment-form textarea{box-sizing:border-box;width:100%;min-height:44px;padding:11px 12px;border:1px solid #d5dee6;border-radius:7px;background:#fff;color:#243746;font:400 14px/1.5 inherit}
+    .ro-comment-form textarea{min-height:112px;resize:vertical}
+    .ro-comment-captcha{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+    .ro-comment-captcha .question{font-weight:800;color:#173b5b;background:#f0f4f7;border-radius:6px;padding:10px 12px}
+    .ro-comment-captcha input{width:110px}
+    .ro-comment-submit{justify-self:start;border:0;border-radius:6px;background:#153b5b;color:#fff;padding:12px 18px;font-weight:800;cursor:pointer}
+    .ro-comment-submit:disabled{opacity:.65;cursor:wait}
+    .ro-comment-message{margin:0;min-height:18px;font-size:13px;line-height:1.5}
     .ro-comment-message.success{color:#18734a}
     .ro-comment-message.error{color:#b42318}
-    .ro-comment-hp{
-      position:absolute!important;
-      left:-10000px!important;
-      width:1px!important;
-      height:1px!important;
-      overflow:hidden!important
-    }
-    @media(max-width:640px){
-      .ro-comments{
-        padding:16px;
-        margin-top:26px
-      }
-      .ro-comments h2{font-size:21px}
-      .ro-comment-submit{width:100%}
-    }
+    .ro-comment-hp{position:absolute!important;left:-10000px!important;width:1px!important;height:1px!important;overflow:hidden!important}
+    @media(max-width:640px){.ro-comments{padding:16px;margin-top:26px}.ro-comments h2{font-size:21px}.ro-comment-submit{width:100%}}
   `;
 
   if (!document.getElementById(commentStyle.id)) {
@@ -401,7 +245,6 @@ function bindAdClicks(root = document) {
 
   commentSection.innerHTML = `
     <h2>Ruang Komentar</h2>
-
     <p class="ro-comments-intro">
       Sampaikan pendapat secara santun dan bertanggung jawab.
       Komentar akan langsung ditampilkan. Redaksi berhak menghapus komentar yang tidak pantas.
@@ -412,26 +255,12 @@ function bindAdClicks(root = document) {
     </div>
 
     <form class="ro-comment-form" id="roCommentForm">
-      <label>
-        Nama
-        <input
-          name="display_name"
-          maxlength="80"
-          autocomplete="name"
-          required
-          placeholder="Nama Anda"
-        >
+      <label>Nama
+        <input name="display_name" maxlength="80" autocomplete="name" required placeholder="Nama Anda">
       </label>
 
-      <label>
-        Komentar
-        <textarea
-          name="body"
-          minlength="5"
-          maxlength="2000"
-          required
-          placeholder="Tulis komentar Anda…"
-        ></textarea>
+      <label>Komentar
+        <textarea name="body" minlength="5" maxlength="2000" required placeholder="Tulis komentar Anda…"></textarea>
       </label>
 
       <label class="ro-comment-hp" aria-hidden="true">
@@ -439,31 +268,15 @@ function bindAdClicks(root = document) {
         <input name="website" tabindex="-1" autocomplete="off">
       </label>
 
-      <label>
-        Verifikasi sederhana
+      <label>Verifikasi sederhana
         <span class="ro-comment-captcha">
           <span class="question" id="roCommentQuestion">Memuat soal…</span>
-          <input
-            name="captcha_answer"
-            inputmode="numeric"
-            pattern="[0-9]{1,2}"
-            maxlength="2"
-            required
-            placeholder="Jawaban"
-          >
+          <input name="captcha_answer" inputmode="numeric" pattern="[0-9]{1,2}" maxlength="2" required placeholder="Jawaban">
         </span>
       </label>
 
-      <button class="ro-comment-submit" id="roCommentSubmit" type="submit">
-        Kirim komentar
-      </button>
-
-      <p
-        class="ro-comment-message"
-        id="roCommentMessage"
-        role="status"
-        aria-live="polite"
-      ></p>
+      <button class="ro-comment-submit" id="roCommentSubmit" type="submit">Kirim komentar</button>
+      <p class="ro-comment-message" id="roCommentMessage" role="status" aria-live="polite"></p>
     </form>
   `;
 
@@ -480,14 +293,11 @@ function bindAdClicks(root = document) {
 
   const setCommentMessage = (text, type = "") => {
     messageNode.textContent = text;
-    messageNode.className =
-      "ro-comment-message" + (type ? " " + type : "");
+    messageNode.className = "ro-comment-message" + (type ? " " + type : "");
   };
 
-  // Memuat komentar yang sudah berstatus approved.
   const loadApprovedComments = async () => {
-    commentList.innerHTML =
-      '<div class="ro-comment-empty">Memuat komentar…</div>';
+    commentList.innerHTML = '<div class="ro-comment-empty">Memuat komentar…</div>';
 
     try {
       const { data: comments, error: commentsError } = await RO.client
@@ -500,26 +310,19 @@ function bindAdClicks(root = document) {
 
       if (commentsError) throw commentsError;
 
-      commentList.innerHTML =
-        (comments || [])
-          .map(
-            (c) => `
-              <article class="ro-comment-item">
-                <strong>${RO.esc(c.display_name)}</strong>
-                <time>${RO.fmtDate(c.created_at)}</time>
-                <p>${RO.esc(c.body)}</p>
-              </article>
-            `
-          )
-          .join("") ||
-        `
-          <div class="ro-comment-empty">
-            Belum ada komentar yang ditampilkan. Jadilah yang pertama berkomentar.
-          </div>
-        `;
+      commentList.innerHTML = (comments || []).map((c) => `
+        <article class="ro-comment-item" data-comment-id="${RO.esc(c.id)}">
+          <strong>${RO.esc(c.display_name)}</strong>
+          <time>${RO.fmtDate(c.created_at)}</time>
+          <p>${RO.esc(c.body)}</p>
+        </article>
+      `).join("") || `
+        <div class="ro-comment-empty">
+          Belum ada komentar yang ditampilkan. Jadilah yang pertama berkomentar.
+        </div>
+      `;
     } catch (err) {
       console.error("Gagal memuat komentar:", err);
-
       commentList.innerHTML = `
         <div class="ro-comment-empty">
           Komentar belum dapat dimuat. Silakan coba lagi nanti.
@@ -528,7 +331,6 @@ function bindAdClicks(root = document) {
     }
   };
 
-  // Membuat CAPTCHA baru beserta token sesi.
   const loadCommentChallenge = async () => {
     questionNode.textContent = "Memuat soal…";
     challengeId = "";
@@ -548,9 +350,7 @@ function bindAdClicks(root = document) {
         !challenge.session_token ||
         !challenge.question
       ) {
-        throw new Error(
-          challenge?.error || "Respons CAPTCHA tidak lengkap."
-        );
+        throw new Error(challenge?.error || "Respons CAPTCHA tidak lengkap.");
       }
 
       challengeId = challenge.challenge_id;
@@ -558,9 +358,7 @@ function bindAdClicks(root = document) {
       questionNode.textContent = challenge.question;
     } catch (err) {
       console.error("Captcha komentar tidak tersedia:", err);
-
       questionNode.textContent = "Verifikasi tidak tersedia";
-
       setCommentMessage(
         "Form komentar sementara belum siap. Silakan coba beberapa saat lagi.",
         "error"
@@ -568,34 +366,49 @@ function bindAdClicks(root = document) {
     }
   };
 
-  // Pengiriman komentar.
+  // Tambahkan komentar baru langsung ke tampilan browser pengirim.
+  const appendNewComment = (name, body) => {
+    commentList.querySelector(".ro-comment-empty")?.remove();
+
+    const item = document.createElement("article");
+    item.className = "ro-comment-item";
+
+    const nameNode = document.createElement("strong");
+    nameNode.textContent = name;
+
+    const timeNode = document.createElement("time");
+    timeNode.textContent = "Baru saja";
+
+    const bodyNode = document.createElement("p");
+    bodyNode.textContent = body;
+
+    item.appendChild(nameNode);
+    item.appendChild(timeNode);
+    item.appendChild(bodyNode);
+
+    commentList.appendChild(item);
+  };
+
   commentForm.addEventListener("submit", async (event) => {
     event.preventDefault();
 
     if (!challengeId || !sessionToken) {
-      setCommentMessage(
-        "Soal verifikasi belum tersedia. Muat ulang soal.",
-        "error"
-      );
+      setCommentMessage("Soal verifikasi belum tersedia. Muat ulang soal.", "error");
       return;
     }
 
-    const values = Object.fromEntries(
-      new FormData(commentForm).entries()
-    );
+    const values = Object.fromEntries(new FormData(commentForm).entries());
 
-    // Perlindungan honeypot.
     if (String(values.website || "").trim()) {
-      setCommentMessage(
-        "Komentar tidak dapat dikirim.",
-        "error"
-      );
+      setCommentMessage("Komentar tidak dapat dikirim.", "error");
       return;
     }
+
+    const displayName = String(values.display_name || "").trim();
+    const commentBody = String(values.body || "").trim();
 
     submitButton.disabled = true;
     submitButton.textContent = "Mengirim…";
-
     setCommentMessage("Mengirim komentar…");
 
     try {
@@ -604,8 +417,8 @@ function bindAdClicks(root = document) {
           body: {
             action: "submit",
             article_id: data.id,
-            display_name: String(values.display_name || "").trim(),
-            body: String(values.body || "").trim(),
+            display_name: displayName,
+            body: commentBody,
             answer: String(values.captcha_answer || "").trim(),
             challenge_id: challengeId,
             session_token: sessionToken,
@@ -616,31 +429,26 @@ function bindAdClicks(root = document) {
       if (submitError) throw submitError;
 
       if (!result?.success) {
-        throw new Error(
-          result?.error || "Komentar tidak berhasil dikirim."
-        );
+        throw new Error(result?.error || "Komentar tidak berhasil dikirim.");
       }
 
-      // Kosongkan formulir setelah berhasil.
       commentForm.reset();
+
+      // Tampilkan langsung tanpa menunggu query ulang atau refresh.
+      appendNewComment(displayName, commentBody);
 
       setCommentMessage(
         "Terima kasih. Komentar berhasil dikirim dan langsung ditampilkan.",
         "success"
       );
 
-      // Perbarui daftar komentar tanpa memuat ulang halaman.
-      await loadApprovedComments();
-
-      // Siapkan CAPTCHA baru untuk komentar berikutnya.
       await loadCommentChallenge();
 
     } catch (err) {
       console.error("Pengiriman komentar gagal:", err);
 
       setCommentMessage(
-        err?.message ||
-          "Komentar gagal dikirim. Silakan coba kembali.",
+        err?.message || "Komentar gagal dikirim. Silakan coba kembali.",
         "error"
       );
 
@@ -652,7 +460,6 @@ function bindAdClicks(root = document) {
     }
   });
 
-  // Muat komentar dan CAPTCHA saat halaman dibuka.
   await Promise.all([
     loadApprovedComments(),
     loadCommentChallenge(),
@@ -665,29 +472,20 @@ function bindAdClicks(root = document) {
   if (RO.client) {
     try {
       const ads = await getLiveAds();
-
-      const ad = ads.find(
-        (a) => a.placement === "in_article" && a.image_url
-      );
+      const ad = ads.find((a) => a.placement === "in_article" && a.image_url);
 
       if (ad) {
         window.__roLiveAds = ads;
-
         const slot = document.getElementById("adInArticleSlot");
 
         if (slot) {
           slot.innerHTML = renderAdCard(ad);
-
           slot.querySelector(".ro-ad-click").dataset.adId = ad.id;
-
           bindAdClicks(slot);
         }
       }
     } catch (e) {
-      console.warn(
-        "Iklan artikel tidak dapat dimuat:",
-        e?.message || e
-      );
+      console.warn("Iklan artikel tidak dapat dimuat:", e?.message || e);
     }
   }
 
