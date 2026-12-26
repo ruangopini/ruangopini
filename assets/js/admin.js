@@ -2181,9 +2181,19 @@
       if(error)throw error;
 
       state.ads=data||[];
+      const rejectedAds=state.ads.filter(a=>a.status==='rejected');
 
       host.innerHTML=`
-        <table class="data-table">
+        <div class="ad-table-toolbar">
+          <div>
+            <strong>Daftar iklan</strong>
+            <small>${state.ads.length} iklan terdaftar · ${rejectedAds.length} ditolak</small>
+          </div>
+          <button type="button" class="button button-danger-outline" id="deleteRejectedAdsButton" ${rejectedAds.length?'':'disabled'}>
+            Hapus iklan ditolak (${rejectedAds.length})
+          </button>
+        </div>
+        <div class="table-scroll"><table class="data-table">
           <thead>
             <tr>
               <th>Promosi</th><th>Pengiklan</th><th>Posisi &amp; Tarif</th>
@@ -2217,8 +2227,10 @@
               </tr>
             `).join('')||'<tr><td colspan="7">Belum ada iklan terdaftar.</td></tr>'}
           </tbody>
-        </table>
+        </table></div>
       `;
+
+      $('#deleteRejectedAdsButton')?.addEventListener('click',deleteRejectedAds);
 
       $$('[data-ad-payment]').forEach(sel=>{
         sel.value=state.ads.find(x=>x.id===sel.dataset.adPayment)?.payment_status||'pending';
@@ -2237,6 +2249,37 @@
     }catch(e){
       host.textContent=e.message;
       reportError(e);
+    }
+  }
+
+  async function deleteRejectedAds(){
+    const rejectedAds=state.ads.filter(a=>a.status==='rejected');
+    const total=rejectedAds.length;
+    if(!total){
+      alertMsg('Tidak ada iklan berstatus ditolak untuk dihapus.');
+      return;
+    }
+
+    const approved=window.confirm(
+      `Hapus permanen ${total} iklan yang berstatus DITOLAK?\n\n`+
+      'Hanya data pada tabel iklan dengan status ditolak yang akan dihapus. Iklan aktif, jeda, menunggu, dan berakhir tidak akan terpengaruh. Tindakan ini tidak dapat dibatalkan.'
+    );
+    if(!approved)return;
+
+    const button=$('#deleteRejectedAdsButton');
+    if(button){button.disabled=true;button.textContent='Menghapus…';}
+
+    try{
+      const {error}=await RO.client.from('ads')
+        .delete().eq('status','rejected');
+      if(error)throw error;
+
+      await audit('rejected_ads_bulk_deleted','ad',null,{deleted_count:total});
+      alertMsg(`${total} iklan yang ditolak berhasil dihapus.`);
+      await loadAds();
+    }catch(e){
+      reportError(e);
+      if(button){button.disabled=false;button.textContent=`Hapus iklan ditolak (${total})`;}
     }
   }
 
