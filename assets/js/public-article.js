@@ -360,7 +360,7 @@ function bindAdClicks(root = document) {
       console.error("Captcha komentar tidak tersedia:", err);
       questionNode.textContent = "Verifikasi tidak tersedia";
       setCommentMessage(
-        "Form komentar sementara belum siap. Silakan coba beberapa saat lagi.",
+        "Form komentar sementara belum siap. Silakan coba 10 menit lagi.",
         "error"
       );
     }
