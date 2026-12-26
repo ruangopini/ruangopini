@@ -994,7 +994,7 @@
       title:String(pick('title','headline','judul')||run.topic||''),
       excerpt:String(pick('excerpt','summary','ringkasan','introduction')||''),
       body:String(pick('body','article','content','naskah','article_body')||''),
-      category:String(pick('category','kategori')||'Pendidikan'),
+      category:String(pick('category','kategori')||''),
       location:String(pick('location','lokasi')||''),
       source_urls:Array.isArray(pick('source_urls','sources','references'))
         ?pick('source_urls','sources','references')
@@ -1604,12 +1604,38 @@
       // Kategori harus cocok dengan opsi yang benar-benar tersedia pada select.
       const categoryField=articleForm.elements.namedItem('category');
       if(categoryField){
-        const options=Array.from(categoryField.options||[]);
+        const options=Array.from(categoryField.options||[])
+          .filter(option=>option.value && !option.disabled);
         const wanted=category.toLocaleLowerCase('id-ID');
-        const matched=options.find(option=>
+        let matched=options.find(option=>
           option.value.toLocaleLowerCase('id-ID')===wanted ||
           option.textContent.trim().toLocaleLowerCase('id-ID')===wanted
         );
+
+        // Untuk hasil AI lama atau nama kategori yang sedikit berbeda,
+        // pilih saran terdekat dari opsi yang memang tersedia. Editor tetap bebas mengubahnya.
+        if(!matched){
+          const content=`${title} ${body} ${parsed?.editorial_type||''}`.toLocaleLowerCase('id-ID');
+          const hints=[
+            {keys:['dana bos','bantuan operasional sekolah','bos'], names:['dana bos']},
+            {keys:['korupsi','penyelewengan','audit','investigasi'], names:['investigasi']},
+            {keys:['kebijakan','kurikulum','peraturan pendidikan','kemendikdasmen'], names:['kebijakan']},
+            {keys:['internasional','luar negeri','unesco','pendidikan dunia'], names:['pendidikan dunia','internasional']},
+            {keys:['opini','analisis editorial','perspektif'], names:['opini']},
+            {keys:['guru','sekolah','siswa','pesantren','madrasah','kampus','pendidikan'], names:['guru','sekolah','pendidikan']}
+          ];
+          const scores=options.map(option=>{
+            const label=`${option.textContent||''} ${option.value||''}`.toLocaleLowerCase('id-ID');
+            let score=0;
+            for(const hint of hints){
+              const contentHits=hint.keys.filter(key=>content.includes(key)).length;
+              const labelHit=hint.names.some(name=>label.includes(name));
+              if(labelHit)score+=contentHits*3;
+            }
+            return {option,score};
+          }).sort((x,y)=>y.score-x.score);
+          if(scores[0]?.score>0)matched=scores[0].option;
+        }
         categoryField.value=matched?matched.value:'';
       }
       setField('author_name','Redaksi RUANG OPINI');
