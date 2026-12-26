@@ -310,22 +310,122 @@
 
     <section class="admin-view" id="view-settings">
       <div class="view-toolbar">
-        <div><span class="eyebrow">KONFIGURASI</span><h2>Pengaturan redaksi</h2><p>Identitas media, batas kerja AI, dan preferensi sistem.</p></div>
+        <div><span class="eyebrow">PUSAT KENDALI WEBSITE</span><h2>Pengaturan redaksi</h2><p>Atur identitas, warna, tampilan publik, kebijakan AI, SEO, dan riwayat perubahan dari satu tempat.</p></div>
+        <button class="button button-outline" type="button" id="reloadSettingsButton">Muat ulang</button>
       </div>
-      <form id="settingsForm" class="panel settings-form">
-        <div class="form-two">
-          <label>Nama media<input name="site_name" maxlength="120"></label>
-          <label>Slogan<input name="tagline" maxlength="180"></label>
+
+      <div class="settings-intro-note"><strong>Perubahan website publik</strong><span>Pengaturan tampilan disimpan di Supabase dan diterapkan otomatis pada halaman publik yang memuat <code>client.js</code>. Periksa pratinjau sebelum menyimpan.</span></div>
+
+      <nav class="settings-tabs" role="tablist" aria-label="Bagian pengaturan redaksi">
+        <button type="button" class="settings-tab active" data-settings-tab="identity" role="tab" aria-selected="true">Identitas media</button>
+        <button type="button" class="settings-tab" data-settings-tab="theme" role="tab" aria-selected="false">Warna &amp; tema</button>
+        <button type="button" class="settings-tab" data-settings-tab="layout" role="tab" aria-selected="false">Tampilan website</button>
+        <button type="button" class="settings-tab" data-settings-tab="ai" role="tab" aria-selected="false">Pengaturan AI</button>
+        <button type="button" class="settings-tab" data-settings-tab="seo" role="tab" aria-selected="false">SEO &amp; metadata</button>
+        <button type="button" class="settings-tab" data-settings-tab="security" role="tab" aria-selected="false">Keamanan &amp; riwayat</button>
+      </nav>
+
+      <form id="settingsForm" class="settings-form" novalidate>
+        <section class="panel settings-panel active" data-settings-panel="identity" role="tabpanel">
+          <div class="settings-panel-head"><div><span class="eyebrow">IDENTITAS</span><h3>Identitas media</h3><p>Informasi nama dan kanal resmi yang dapat dilihat pembaca.</p></div></div>
+          <div class="form-two">
+            <label>Nama media<input name="site_name" maxlength="120" required></label>
+            <label>Slogan / tagline<input name="tagline" maxlength="180"></label>
+          </div>
+          <div class="form-two">
+            <label>Email redaksi<input name="editorial_email" type="email" maxlength="180"></label>
+            <label>WhatsApp redaksi<input name="whatsapp" type="tel" inputmode="tel" maxlength="24" placeholder="Contoh: 62812xxxxxxx"></label>
+          </div>
+          <label>Alamat / keterangan redaksi<input name="office_address" maxlength="240" placeholder="Alamat atau keterangan domisili redaksi"></label>
+          <label>Deskripsi website<textarea name="site_description" rows="3" maxlength="600"></textarea></label>
+          <div class="settings-url-field">
+            <label>URL logo website<input name="logo_url" type="url" placeholder="https://... atau URL publik Supabase"></label>
+            <button type="button" class="button button-danger-outline button-compact" data-clear-field="logo_url">Hapus logo pilihan</button>
+          </div>
+          <div class="settings-url-field">
+            <label>URL favicon<input name="favicon_url" type="url" placeholder="https://... atau URL publik Supabase"></label>
+            <button type="button" class="button button-danger-outline button-compact" data-clear-field="favicon_url">Hapus favicon pilihan</button>
+          </div>
+          <div class="form-two">
+            <label>Facebook<input name="facebook_url" type="url" placeholder="https://facebook.com/..."></label>
+            <label>Instagram<input name="instagram_url" type="url" placeholder="https://instagram.com/..."></label>
+          </div>
+          <label>YouTube<input name="youtube_url" type="url" placeholder="https://youtube.com/..."></label>
+          <p class="helper-note">Kosongkan URL logo atau favicon untuk kembali menggunakan aset bawaan website. Tombol hapus di sini hanya melepas pilihan URL; tidak menghapus file dari Pustaka Media.</p>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="theme" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">IDENTITAS VISUAL</span><h3>Warna dan tema website</h3><p>Pilih tema siap pakai atau sesuaikan warna satu per satu.</p></div></div>
+          <label>Preset tema<select name="theme_preset"><option value="navy">Biru profesional</option><option value="green">Hijau elegan</option><option value="charcoal">Gelap modern</option><option value="light">Putih minimalis</option><option value="custom">Warna khusus</option></select></label>
+          <div class="theme-color-grid">
+            <label>Warna utama<input name="theme_primary" type="color" value="#123b65"></label>
+            <label>Warna gelap / header<input name="theme_deep" type="color" value="#0a2744"></label>
+            <label>Warna aksen / tombol<input name="theme_accent" type="color" value="#ed8a2b"></label>
+            <label>Latar halaman<input name="theme_background" type="color" value="#f4f6f9"></label>
+            <label>Warna teks<input name="theme_text" type="color" value="#243548"></label>
+            <label>Garis / batas elemen<input name="theme_line" type="color" value="#e5eaf0"></label>
+          </div>
+          <div class="form-two">
+            <label>Font teks utama<select name="font_body"><option value="DM Sans">DM Sans</option><option value="Arial">Arial</option><option value="Georgia">Georgia</option></select></label>
+            <label>Font judul<select name="font_heading"><option value="Playfair Display">Playfair Display</option><option value="Georgia">Georgia</option><option value="Arial">Arial</option></select></label>
+          </div>
+          <div class="settings-inline-actions"><button type="button" class="button button-outline" id="previewSettingsButton">Pratinjau tema</button><button type="button" class="button button-outline" id="resetThemeButton">Pulihkan warna awal</button></div>
+          <div id="settingsPreview" class="settings-preview" aria-live="polite">
+            <div class="settings-preview-top"><strong id="settingsPreviewSiteName">RUANG OPINI</strong><span id="settingsPreviewTagline">SUARA PENDIDIKAN INDONESIA</span></div>
+            <div class="settings-preview-nav">BERANDA&nbsp;&nbsp; NASIONAL&nbsp;&nbsp; DANA BOS&nbsp;&nbsp; OPINI</div>
+            <div class="settings-preview-content"><span class="settings-preview-label">PRATINJAU TAMPILAN</span><h4>Ketika pendidikan dibicarakan, masa depan ikut ditentukan.</h4><p>Berita dan gagasan pendidikan yang berbasis fakta.</p><span class="settings-preview-button">Jelajahi berita →</span></div>
+          </div>
+          <p class="helper-note">Pratinjau hanya contoh warna dan tipografi. Untuk melihat seluruh halaman, simpan pengaturan lalu buka website publik.</p>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="layout" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">PENGALAMAN PEMBACA</span><h3>Tampilan website</h3><p>Atur bagian yang tampil pada beranda dan jumlah berita pilihan.</p></div></div>
+          <label>Jumlah berita pilihan di beranda<input name="homepage_news_count" type="number" min="3" max="12" step="1" value="3"></label>
+          <div class="settings-check-grid">
+            <label class="settings-check"><input name="show_sidebar" type="checkbox" checked><span><b>Tampilkan sidebar isu</b><small>Daftar isu dan informasi di samping berita utama.</small></span></label>
+            <label class="settings-check"><input name="show_opinions" type="checkbox" checked><span><b>Tampilkan opini &amp; kolom</b><small>Bagian opini pada beranda.</small></span></label>
+            <label class="settings-check"><input name="show_manifesto" type="checkbox" checked><span><b>Tampilkan manifesto redaksi</b><small>Bagian prinsip dan pendekatan jurnalistik.</small></span></label>
+            <label class="settings-check"><input name="show_participation" type="checkbox" checked><span><b>Tampilkan ajakan partisipasi</b><small>Kartu untuk mengirim informasi ke redaksi.</small></span></label>
+            <label class="settings-check"><input name="show_ads" type="checkbox" checked><span><b>Tampilkan ruang iklan</b><small>Slot iklan dan informasi kemitraan.</small></span></label>
+          </div>
+          <p class="helper-note">Pengaturan ini mengubah tampilan beranda. Artikel, data iklan, dan konten tidak dihapus ketika sebuah bagian disembunyikan.</p>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="ai" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">PRODUKSI REDAKSI</span><h3>Pengaturan AI</h3><p>Atur target produksi dan fokus pemantauan, tanpa menghilangkan pemeriksaan manusia.</p></div></div>
+          <div class="form-two">
+            <label>Target artikel AI per hari<input name="ai_daily_target" type="number" min="1" max="100" step="1" required></label>
+            <label>Batas maksimal AI per hari<input name="ai_daily_max" type="number" min="1" max="100" step="1" required></label>
+          </div>
+          <label>Wilayah prioritas<input name="priority_region" maxlength="160" placeholder="Contoh: Sumatera Utara"></label>
+          <label>Kategori prioritas<input name="priority_categories" maxlength="400" placeholder="Contoh: Guru & Sekolah, Dana BOS, Kebijakan Pendidikan"></label>
+          <div class="settings-lock-note"><b>Standar editorial wajib dan terkunci</b><span>✓ Semua hasil AI harus diperiksa dan disetujui editor manusia sebelum terbit.</span><span>✓ Fakta, sumber, relevansi pendidikan, dan kelengkapan naskah wajib diperiksa.</span><span>✓ AI tidak memiliki izin menerbitkan artikel secara otomatis.</span></div>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="seo" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">MESIN PENCARI</span><h3>SEO dan metadata</h3><p>Atur judul, deskripsi, serta gambar ketika halaman dibagikan.</p></div></div>
+          <label>Judul SEO<input name="seo_title" maxlength="180" placeholder="RUANG OPINI — Suara Pendidikan Indonesia"></label>
+          <label>Deskripsi SEO<textarea name="seo_description" rows="3" maxlength="320" placeholder="Deskripsi singkat website untuk mesin pencari"></textarea></label>
+          <div class="settings-url-field">
+            <label>URL gambar default saat dibagikan<input name="og_image_url" type="url" placeholder="https://..."></label>
+            <button type="button" class="button button-danger-outline button-compact" data-clear-field="og_image_url">Hapus gambar SEO</button>
+          </div>
+          <label class="settings-check"><input name="allow_indexing" type="checkbox" checked><span><b>Izinkan mesin pencari mengindeks website</b><small>Matikan hanya jika website sedang dalam pemeliharaan atau memang tidak ingin muncul di mesin pencari.</small></span></label>
+          <p class="helper-note">Pengaturan metadata diterapkan pada halaman yang memuat client.js. Peta situs (sitemap) tetap mengikuti file sitemap yang dikelola di repository.</p>
+        </section>
+
+        <section class="panel settings-panel" data-settings-panel="security" role="tabpanel" hidden>
+          <div class="settings-panel-head"><div><span class="eyebrow">KENDALI DAN AKUNTABILITAS</span><h3>Keamanan dan riwayat</h3><p>Setiap penyimpanan konfigurasi akan menyimpan versi sebelumnya untuk pemulihan.</p></div></div>
+          <div class="settings-lock-note"><b>Perlindungan sistem</b><span>✓ Pengaturan hanya dapat diubah oleh akun yang memiliki hak akses sesuai kebijakan Supabase.</span><span>✓ Password, service role key, dan rahasia server tidak disimpan di halaman ini.</span><span>✓ Kebijakan persetujuan editor dan pemeriksaan fakta tidak dapat dimatikan dari panel ini.</span></div>
+          <div class="settings-history-head"><div><h4>Riwayat pengaturan</h4><p>Versi lama dapat dipulihkan atau dihapus dari daftar riwayat tanpa mengubah artikel dan data publik.</p></div><button type="button" class="button button-danger-outline button-compact" id="clearSettingsHistoryButton">Hapus semua riwayat</button></div>
+          <div id="settingsHistoryList" class="settings-history-list"><p class="helper-note">Memuat riwayat pengaturan…</p></div>
+        </section>
+
+        <div class="settings-savebar">
+          <span>Perubahan belum aktif pada website publik sebelum disimpan.</span>
+          <button class="button button-orange" id="saveSettingsButton" type="submit">Simpan semua pengaturan</button>
         </div>
-        <div class="form-two">
-          <label>Target artikel AI per hari<input name="ai_daily_target" type="number" min="1" max="100" step="1" required></label>
-          <label>Batas maksimal AI per hari<input name="ai_daily_max" type="number" min="1" max="100" step="1" required></label>
-        </div>
-        <label>Email redaksi<input name="editorial_email" type="email"></label>
-        <label>Deskripsi website<textarea name="site_description" rows="3"></textarea></label>
-        <button class="button button-orange">Simpan pengaturan</button>
-        <p id="settingsMessage" class="form-message"></p>
-        <small class="helper-note">Target dan batas maksimal dapat diatur dari 1 sampai 100 artikel AI per hari. Target tidak boleh melebihi batas maksimal. Semua hasil tetap wajib melalui pemeriksaan dan persetujuan editor manusia; pengaturan ini tidak memberi izin publikasi otomatis.</small>
+        <p id="settingsMessage" class="form-message" role="status" aria-live="polite"></p>
       </form>
     </section>
 
