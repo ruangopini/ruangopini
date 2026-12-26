@@ -2919,6 +2919,7 @@
   // =========================================================
 
   const mediaBucket='ruang-opini-media';
+  const selectedMediaPaths=new Set();
   const mediaTypeOf=file=>{
     const mime=(file.metadata?.mimetype||file.metadata?.contentType||'').toLowerCase();
     const ext=(file.name.split('.').pop()||'').toLowerCase();
@@ -2993,17 +2994,26 @@
         :type==='pdf'?'<span class="media-file-icon">PDF</span>'
         :'<span class="media-file-icon">FILE</span>';
       const dateValue=file.created_at?date(file.created_at):'Tanggal tidak tersedia';
+      const checked=selectedMediaPaths.has(file.path)?'checked':'';
       return `<article class="media-card">
+        <label class="media-select"><input type="checkbox" data-select-media-path="${RO.esc(file.path)}" ${checked}><span>Pilih</span></label>
         <a class="media-preview" href="${RO.esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Buka ${RO.esc(file.name)}">${preview}</a>
         <div class="media-card-body">
           <b title="${RO.esc(file.name)}">${RO.esc(file.name)}</b>
           <small>${RO.esc(folder)} · ${size}</small>
           <small>${RO.esc(dateValue)}</small>
-          <div class="media-card-actions"><a class="tiny-button" href="${RO.esc(url)}" target="_blank" rel="noopener noreferrer">Pratinjau</a><button class="tiny-button" data-copy-media="${RO.esc(url)}">Salin URL</button></div>
+          <div class="media-card-actions"><a class="tiny-button" href="${RO.esc(url)}" target="_blank" rel="noopener noreferrer">Pratinjau</a><button class="tiny-button" data-copy-media="${RO.esc(url)}">Salin URL</button><button class="tiny-button tiny-button-danger" data-delete-media="${RO.esc(file.path)}" type="button">Hapus</button></div>
         </div>
       </article>`;
     }).join('')||'<div class="empty-state">Tidak ada media yang sesuai dengan pencarian atau filter.</div>';
 
+    $$('[data-select-media-path]').forEach(input=>input.addEventListener('change',()=>{
+      if(input.checked)selectedMediaPaths.add(input.dataset.selectMediaPath);
+      else selectedMediaPaths.delete(input.dataset.selectMediaPath);
+      updateMediaBulkControls();
+    }));
+    $$('[data-delete-media]').forEach(b=>b.addEventListener('click',()=>deleteMediaFiles([b.dataset.deleteMedia])));
+    updateMediaBulkControls();
     $$('[data-copy-media]').forEach(b=>b.addEventListener('click',async()=>{
       try{
         if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(b.dataset.copyMedia);
@@ -3025,7 +3035,76 @@
     }
   }
 
+
+  function updateMediaBulkControls(){
+    const visible=Array.from($$('[data-select-media-path]'));
+    const selected=visible.filter(input=>input.checked).length;
+    const bulk=$('#deleteSelectedMedia');
+    if(bulk){bulk.disabled=selected===0;bulk.textContent=selected?`Hapus terpilih (${selected})`:'Hapus terpilih';}
+    const all=$('#selectAllMedia');
+    if(all)all.textContent=visible.length&&selected===visible.length?'Batal pilih':'Pilih semua';
+  }
+
+  async function findMediaReferences(files){
+    // Fail closed: do not delete if the reference check cannot be completed.
+    const [{data:articles,error:articleError},{data:ads,error:adsError}]=await Promise.all([
+      RO.client.from('articles').select('id,title,cover_image'),
+      RO.client.from('ads').select('id,title,image_url')
+    ]);
+    if(articleError)throw new Error(`Pemeriksaan penggunaan pada berita gagal: ${articleError.message}`);
+    if(adsError)throw new Error(`Pemeriksaan penggunaan pada iklan gagal: ${adsError.message}`);
+    const references=[];
+    for(const file of files){
+      const publicUrl=RO.client.storage.from(mediaBucket).getPublicUrl(file.path).data.publicUrl;
+      const article=(articles||[]).find(row=>row.cover_image===publicUrl);
+      const ad=(ads||[]).find(row=>row.image_url===publicUrl);
+      if(article)references.push({path:file.path,where:`berita “${article.title||article.id}”`});
+      if(ad)references.push({path:file.path,where:`iklan “${ad.title||ad.id}”`});
+    }
+    return references;
+  }
+
+  async function deleteMediaFiles(paths){
+    const unique=[...new Set(paths)].filter(path=>state.mediaItems.some(file=>file.path===path));
+    if(!unique.length)return;
+    const files=unique.map(path=>state.mediaItems.find(file=>file.path===path));
+    if(!confirm(`Hapus ${files.length} file media secara permanen dari Supabase Storage? File yang masih dipakai berita atau iklan akan dilewati. Tindakan ini tidak dapat dibatalkan.`))return;
+    const buttons=$$('[data-delete-media], #deleteSelectedMedia');
+    buttons.forEach(button=>button.disabled=true);
+    try{
+      const references=await findMediaReferences(files);
+      const blocked=new Set(references.map(item=>item.path));
+      const safe=files.filter(file=>!blocked.has(file.path));
+      if(safe.length){
+        const {error}=await RO.client.storage.from(mediaBucket).remove(safe.map(file=>file.path));
+        if(error)throw error;
+        for(const file of safe){
+          selectedMediaPaths.delete(file.path);
+          await audit('media_deleted','storage',file.path,{file_name:file.name,permanent:true});
+        }
+      }
+      const messages=[];
+      if(safe.length)messages.push(`${safe.length} file berhasil dihapus dari Supabase Storage`);
+      if(references.length)messages.push(`${references.length} file dilewati karena masih digunakan: ${references.map(item=>item.where).join('; ')}`);
+      alertMsg(messages.join('. ')||'Tidak ada file yang dihapus.',references.length?'error':'success');
+      await loadMedia();
+    }catch(error){
+      reportError(error);
+      alertMsg(`Penghapusan gagal: ${error.message||'Kesalahan tidak diketahui'}`,'error');
+    }finally{
+      buttons.forEach(button=>button.disabled=false);
+      updateMediaBulkControls();
+    }
+  }
+
   $('#refreshMedia').addEventListener('click',loadMedia);
+  $('#selectAllMedia').addEventListener('click',()=>{
+    const visible=Array.from($$('[data-select-media-path]'));
+    const shouldSelect=visible.some(input=>!input.checked);
+    visible.forEach(input=>{input.checked=shouldSelect;if(shouldSelect)selectedMediaPaths.add(input.dataset.selectMediaPath);else selectedMediaPaths.delete(input.dataset.selectMediaPath);});
+    updateMediaBulkControls();
+  });
+  $('#deleteSelectedMedia').addEventListener('click',()=>deleteMediaFiles(Array.from($$('[data-select-media-path]:checked')).map(input=>input.dataset.selectMediaPath)));
   ['mediaSearch','mediaTypeFilter','mediaFolderFilter'].forEach(id=>$('#'+id).addEventListener(id==='mediaSearch'?'input':'change',renderMedia));
   $('#mediaFile').addEventListener('change',()=>{
     const files=Array.from($('#mediaFile').files||[]);
