@@ -69,42 +69,25 @@ function bindAdClicks(root=document){
 
 /* RUANG OPINI — konten beranda dan banner kemitraan */
 (async()=>{
+  const siteSettings=await (window.RO_SITE_SETTINGS_PROMISE||Promise.resolve(null));
+  const layout=siteSettings?.appearance_settings?.layout||{};
+  const requestedCount=Number(layout.homepageNewsCount)||3;
+  const homepageNewsCount=Math.max(3,Math.min(12,requestedCount));
   const latest=RO.$('#homeLatest');
   const opinions=RO.$('#homeOpinions');
-  if(!latest||!opinions){
-    console.error('Elemen daftar berita beranda tidak ditemukan.');
-    return;
-  }
+  const {data,error}=await RO.articles(12);
 
-  // Ambil berita terbaru dan opini secara terpisah.
-  // Dengan begitu, opini tidak hilang dari beranda hanya karena
-  // lebih dari 12 berita kategori lain terbit setelahnya.
-  const [latestResult,opinionResult]=await Promise.all([
-    RO.articles(3),
-    RO.client
-      ?RO.client.from('articles').select('*')
-        .eq('status','published')
-        .eq('category','Opini')
-        .order('published_at',{ascending:false,nullsFirst:false})
-        .order('created_at',{ascending:false})
-        .limit(4)
-      :Promise.resolve({data:[],error:null})
-  ]);
-
-  if(latestResult.error){
+  if(error){
     RO.showConfigMessage(latest);
     RO.showConfigMessage(opinions);
     return;
   }
 
-  const rows=latestResult.data||[];
-  latest.innerHTML=rows.map(RO.card).join('')||
+  const rows=data||[];
+  latest.innerHTML=rows.slice(0,homepageNewsCount).map(RO.card).join('')||
     '<div class="empty-state"><strong>Belum ada berita terbit.</strong><p>Berita akan ditampilkan setelah disetujui redaksi.</p></div>';
 
-  if(opinionResult.error){
-    console.warn('Opini beranda tidak dapat dimuat:',opinionResult.error.message);
-  }
-  const opinion=opinionResult.data||[];
+  const opinion=rows.filter(a=>a.category==='Opini').slice(0,4);
   opinions.innerHTML=opinion.map(a=>
     `<a class="opinion-row" href="artikel.html?id=${encodeURIComponent(a.id)}"><small>${RO.fmtDate(a.published_at)}</small><strong>${RO.esc(a.title)}</strong><span>↗</span></a>`
   ).join('')||'<div class="empty-state">Belum ada kolom opini yang diterbitkan.</div>';

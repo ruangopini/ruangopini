@@ -2700,77 +2700,297 @@
   });
 
   // =========================================================
-  // PENGATURAN
+  // PENGATURAN REDAKSI — identitas, tema, tampilan, AI, SEO, riwayat
   // =========================================================
 
-  async function loadSettings(){
-    const {data,error}=await RO.client.from('site_settings')
-      .select('*').eq('id',1).single();
+  const DEFAULT_APPEARANCE={
+    identity:{logoUrl:'',faviconUrl:'',whatsapp:'',officeAddress:'',facebookUrl:'',instagramUrl:'',youtubeUrl:''},
+    theme:{preset:'navy',primary:'#123b65',deep:'#0a2744',accent:'#ed8a2b',background:'#f4f6f9',text:'#243548',line:'#e5eaf0',fontBody:'DM Sans',fontHeading:'Playfair Display'},
+    layout:{homepageNewsCount:3,showSidebar:true,showOpinions:true,showManifesto:true,showParticipation:true,showAds:true},
+    ai:{priorityRegion:'Sumatera Utara',priorityCategories:'Guru & Sekolah, Dana BOS, Kebijakan Pendidikan'},
+    seo:{title:'',description:'',ogImageUrl:'',allowIndexing:true}
+  };
+  let settingsRecord=null;
+  let settingsHistory=[];
 
-    if(error){
-      reportError(error);
-      return;
-    }
-
+  function cloneJson(value){return JSON.parse(JSON.stringify(value));}
+  function normalizeAppearance(value){
+    const v=value&&typeof value==='object'?value:{};
+    return {
+      identity:{...DEFAULT_APPEARANCE.identity,...(v.identity&&typeof v.identity==='object'?v.identity:{})},
+      theme:{...DEFAULT_APPEARANCE.theme,...(v.theme&&typeof v.theme==='object'?v.theme:{})},
+      layout:{...DEFAULT_APPEARANCE.layout,...(v.layout&&typeof v.layout==='object'?v.layout:{})},
+      ai:{...DEFAULT_APPEARANCE.ai,...(v.ai&&typeof v.ai==='object'?v.ai:{})},
+      seo:{...DEFAULT_APPEARANCE.seo,...(v.seo&&typeof v.seo==='object'?v.seo:{})}
+    };
+  }
+  function snapshotFromRecord(record){
+    return {
+      site_name:record?.site_name||'RUANG OPINI',
+      tagline:record?.tagline||'',
+      editorial_email:record?.editorial_email||'',
+      site_description:record?.site_description||'',
+      ai_daily_target:Number(record?.ai_daily_target)||2,
+      ai_daily_max:Number(record?.ai_daily_max)||10,
+      appearance_settings:normalizeAppearance(record?.appearance_settings)
+    };
+  }
+  function validHex(value){return /^#[0-9a-f]{6}$/i.test(String(value||''));}
+  function safeSettingsUrl(value,label){
+    const text=String(value||'').trim();
+    if(!text)return '';
+    let url;
+    try{url=new URL(text,window.location.origin);}catch(_){throw new Error(`${label} harus berupa URL yang valid.`);}
+    if(!['https:'].includes(url.protocol))throw new Error(`${label} harus menggunakan HTTPS.`);
+    return url.href;
+  }
+  function formSnapshot(){
     const f=$('#settingsForm');
+    const target=Number(f.elements.ai_daily_target.value);
+    const max=Number(f.elements.ai_daily_max.value);
+    const newsCount=Number(f.elements.homepage_news_count.value);
+    const colors={
+      primary:f.elements.theme_primary.value,deep:f.elements.theme_deep.value,
+      accent:f.elements.theme_accent.value,background:f.elements.theme_background.value,
+      text:f.elements.theme_text.value,line:f.elements.theme_line.value
+    };
+    for(const [key,value] of Object.entries(colors))if(!validHex(value))throw new Error(`Warna ${key} tidak valid.`);
+    if(!Number.isInteger(target)||!Number.isInteger(max)||target<1||max<1||target>100||max>100||target>max)
+      throw new Error('Target dan batas maksimal AI harus bilangan bulat 1–100. Target tidak boleh melebihi batas maksimal.');
+    if(!Number.isInteger(newsCount)||newsCount<3||newsCount>12)throw new Error('Jumlah berita beranda harus berupa angka 3–12.');
 
-    for(const k of [
-      'site_name','tagline','editorial_email',
-      'site_description','ai_daily_target','ai_daily_max'
-    ]){
-      if(f.elements[k])f.elements[k].value=data[k]??'';
+    const appearance={
+      identity:{
+        logoUrl:safeSettingsUrl(f.elements.logo_url.value,'URL logo'),
+        faviconUrl:safeSettingsUrl(f.elements.favicon_url.value,'URL favicon'),
+        whatsapp:String(f.elements.whatsapp.value||'').trim().replace(/[^0-9+]/g,''),
+        officeAddress:String(f.elements.office_address.value||'').trim(),
+        facebookUrl:safeSettingsUrl(f.elements.facebook_url.value,'URL Facebook'),
+        instagramUrl:safeSettingsUrl(f.elements.instagram_url.value,'URL Instagram'),
+        youtubeUrl:safeSettingsUrl(f.elements.youtube_url.value,'URL YouTube')
+      },
+      theme:{
+        preset:f.elements.theme_preset.value,...colors,
+        fontBody:f.elements.font_body.value,fontHeading:f.elements.font_heading.value
+      },
+      layout:{
+        homepageNewsCount:newsCount,
+        showSidebar:f.elements.show_sidebar.checked,
+        showOpinions:f.elements.show_opinions.checked,
+        showManifesto:f.elements.show_manifesto.checked,
+        showParticipation:f.elements.show_participation.checked,
+        showAds:f.elements.show_ads.checked
+      },
+      ai:{
+        priorityRegion:String(f.elements.priority_region.value||'').trim(),
+        priorityCategories:String(f.elements.priority_categories.value||'').trim()
+      },
+      seo:{
+        title:String(f.elements.seo_title.value||'').trim(),
+        description:String(f.elements.seo_description.value||'').trim(),
+        ogImageUrl:safeSettingsUrl(f.elements.og_image_url.value,'URL gambar SEO'),
+        allowIndexing:f.elements.allow_indexing.checked
+      }
+    };
+    return {
+      site_name:String(f.elements.site_name.value||'').trim(),
+      tagline:String(f.elements.tagline.value||'').trim(),
+      editorial_email:String(f.elements.editorial_email.value||'').trim(),
+      site_description:String(f.elements.site_description.value||'').trim(),
+      ai_daily_target:target,ai_daily_max:max,appearance_settings:appearance
+    };
+  }
+  function fillSettingsForm(snapshot){
+    const f=$('#settingsForm');
+    const data=snapshot||{};
+    const a=normalizeAppearance(data.appearance_settings);
+    const put=(name,value)=>{if(f.elements[name])f.elements[name].value=value??'';};
+    put('site_name',data.site_name);put('tagline',data.tagline);put('editorial_email',data.editorial_email);
+    put('site_description',data.site_description);put('ai_daily_target',data.ai_daily_target||2);put('ai_daily_max',data.ai_daily_max||10);
+    put('logo_url',a.identity.logoUrl);put('favicon_url',a.identity.faviconUrl);put('whatsapp',a.identity.whatsapp);
+    put('office_address',a.identity.officeAddress);put('facebook_url',a.identity.facebookUrl);put('instagram_url',a.identity.instagramUrl);put('youtube_url',a.identity.youtubeUrl);
+    put('theme_preset',a.theme.preset);put('theme_primary',a.theme.primary);put('theme_deep',a.theme.deep);put('theme_accent',a.theme.accent);
+    put('theme_background',a.theme.background);put('theme_text',a.theme.text);put('theme_line',a.theme.line);
+    put('font_body',a.theme.fontBody);put('font_heading',a.theme.fontHeading);
+    put('homepage_news_count',a.layout.homepageNewsCount);put('priority_region',a.ai.priorityRegion);put('priority_categories',a.ai.priorityCategories);
+    put('seo_title',a.seo.title);put('seo_description',a.seo.description);put('og_image_url',a.seo.ogImageUrl);
+    for(const [name,value] of Object.entries({show_sidebar:a.layout.showSidebar,show_opinions:a.layout.showOpinions,show_manifesto:a.layout.showManifesto,show_participation:a.layout.showParticipation,show_ads:a.layout.showAds,allow_indexing:a.seo.allowIndexing})){
+      if(f.elements[name])f.elements[name].checked=value!==false;
     }
+    updateSettingsPreview();
+  }
+  function stableSettingsJson(value){
+    if(Array.isArray(value))return `[${value.map(stableSettingsJson).join(',')}]`;
+    if(value&&typeof value==='object')return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stableSettingsJson(value[key])}`).join(',')}}`;
+    return JSON.stringify(value);
+  }
+  function settingsSnapshotEqual(a,b){return stableSettingsJson(a)===stableSettingsJson(b);}
+
+  function switchSettingsTab(name){
+    $$('.settings-tab').forEach(btn=>{
+      const active=btn.dataset.settingsTab===name;
+      btn.classList.toggle('active',active);btn.setAttribute('aria-selected',String(active));
+    });
+    $$('[data-settings-panel]').forEach(panel=>{
+      const active=panel.dataset.settingsPanel===name;
+      panel.classList.toggle('active',active);panel.hidden=!active;
+    });
+  }
+  $$('.settings-tab').forEach(btn=>btn.addEventListener('click',()=>switchSettingsTab(btn.dataset.settingsTab)));
+
+  const THEME_PRESETS={
+    navy:{primary:'#123b65',deep:'#0a2744',accent:'#ed8a2b',background:'#f4f6f9',text:'#243548',line:'#e5eaf0'},
+    green:{primary:'#245545',deep:'#153b31',accent:'#d5a94e',background:'#f3f6f3',text:'#263c34',line:'#dfe8e1'},
+    charcoal:{primary:'#343b46',deep:'#1d2229',accent:'#dda15b',background:'#f2f3f5',text:'#292e35',line:'#dfe2e6'},
+    light:{primary:'#254a70',deep:'#173653',accent:'#d77e32',background:'#fbfcfd',text:'#2d3d4c',line:'#e6ebf0'}
+  };
+  function updateSettingsPreview(){
+    const f=$('#settingsForm'),box=$('#settingsPreview');if(!f||!box)return;
+    const root=box.style;
+    root.setProperty('--preview-primary',f.elements.theme_primary.value||'#123b65');
+    root.setProperty('--preview-deep',f.elements.theme_deep.value||'#0a2744');
+    root.setProperty('--preview-accent',f.elements.theme_accent.value||'#ed8a2b');
+    root.setProperty('--preview-bg',f.elements.theme_background.value||'#f4f6f9');
+    root.setProperty('--preview-text',f.elements.theme_text.value||'#243548');
+    root.setProperty('--preview-font',`'${f.elements.font_body.value||'DM Sans'}'`);
+    root.setProperty('--preview-heading',`'${f.elements.font_heading.value||'Playfair Display'}'`);
+    $('#settingsPreviewSiteName').textContent=f.elements.site_name.value||'RUANG OPINI';
+    $('#settingsPreviewTagline').textContent=(f.elements.tagline.value||'SUARA PENDIDIKAN INDONESIA').toUpperCase();
+  }
+  $('#settingsForm').addEventListener('input',e=>{
+    if(e.target.matches('input[type="color"]'))$('#settingsForm').elements.theme_preset.value='custom';
+    if(e.target.matches('input[type="color"],input[name="site_name"],input[name="tagline"],select[name="font_body"],select[name="font_heading"]'))updateSettingsPreview();
+  });
+  $('#settingsForm').elements.theme_preset.addEventListener('change',e=>{
+    const preset=THEME_PRESETS[e.target.value];if(!preset)return;
+    const f=$('#settingsForm');
+    for(const [key,value] of Object.entries(preset))f.elements[`theme_${key}`].value=value;
+    updateSettingsPreview();
+  });
+  $('#previewSettingsButton').addEventListener('click',()=>{
+    updateSettingsPreview();$('#settingsPreview').classList.add('is-previewed');
+    setMessage($('#settingsMessage'),'Pratinjau diperbarui. Pengaturan belum disimpan ke website publik.','success');
+  });
+  $('#resetThemeButton').addEventListener('click',()=>{
+    const f=$('#settingsForm');
+    f.elements.theme_preset.value='navy';
+    for(const [key,value] of Object.entries(THEME_PRESETS.navy))f.elements[`theme_${key}`].value=value;
+    f.elements.font_body.value='DM Sans';f.elements.font_heading.value='Playfair Display';
+    updateSettingsPreview();setMessage($('#settingsMessage'),'Warna awal dipulihkan pada formulir. Tekan Simpan semua pengaturan untuk menerapkannya.','success');
+  });
+  $$('[data-clear-field]').forEach(btn=>btn.addEventListener('click',()=>{
+    const field=$('#settingsForm').elements[btn.dataset.clearField];if(field){field.value='';updateSettingsPreview();}
+  }));
+
+  function renderSettingsHistory(){
+    const host=$('#settingsHistoryList');if(!host)return;
+    host.replaceChildren();
+    if(!settingsHistory.length){const p=document.createElement('p');p.className='helper-note';p.textContent='Belum ada riwayat perubahan. Riwayat akan dibuat setelah konfigurasi pertama kali diubah.';host.appendChild(p);return;}
+    settingsHistory.forEach((entry,index)=>{
+      const row=document.createElement('article');row.className='settings-history-item';
+      const info=document.createElement('div');info.className='settings-history-info';
+      const title=document.createElement('strong');title.textContent=entry.note||'Versi pengaturan sebelumnya';
+      const detail=document.createElement('small');
+      const saved=entry.saved_at?new Date(entry.saved_at):null;
+      detail.textContent=`${saved&&!Number.isNaN(saved.getTime())?saved.toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'}):'Waktu tidak tersedia'} · ${entry.actor_name||'Super Admin'}`;
+      info.append(title,detail);
+      const actions=document.createElement('div');actions.className='table-actions';
+      const restore=document.createElement('button');restore.type='button';restore.className='tiny-button';restore.textContent='Pulihkan versi';restore.dataset.restoreSettings=String(index);
+      const remove=document.createElement('button');remove.type='button';remove.className='tiny-button tiny-button-danger';remove.textContent='Hapus';remove.dataset.deleteSettingsHistory=String(index);
+      actions.append(restore,remove);row.append(info,actions);host.appendChild(row);
+    });
+  }
+
+  async function persistSettingsHistory(nextHistory,actionName='settings_history_updated'){
+    const {error}=await RO.client.from('site_settings').update({settings_history:nextHistory}).eq('id',1);
+    if(error)throw error;
+    settingsHistory=nextHistory;renderSettingsHistory();
+    await audit(actionName,'site_settings','1',{history_count:settingsHistory.length});
+  }
+
+  async function saveSettingsSnapshot(snapshot=null,note='Pengaturan diperbarui'){
+    const msg=$('#settingsMessage');
+    let payload;
+    try{payload=snapshot?cloneJson(snapshot):formSnapshot();}
+    catch(error){setMessage(msg,error.message,'error');return false;}
+    if(!payload.site_name){setMessage(msg,'Nama media wajib diisi.','error');switchSettingsTab('identity');return false;}
+    if(payload.editorial_email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.editorial_email)){setMessage(msg,'Email redaksi tidak valid.','error');switchSettingsTab('identity');return false;}
+
+    const previous=settingsRecord?snapshotFromRecord(settingsRecord):null;
+    let nextHistory=[...settingsHistory];
+    if(previous&&!settingsSnapshotEqual(previous,payload)){
+      nextHistory.unshift({
+        saved_at:new Date().toISOString(),actor_id:state.user?.id||null,
+        actor_name:state.profile?.full_name||state.user?.email||'Super Admin',
+        note,snapshot:previous
+      });
+      nextHistory=nextHistory.slice(0,20);
+    }
+
+    const saveButton=$('#saveSettingsButton');if(saveButton)saveButton.disabled=true;
+    const {error}=await RO.client.from('site_settings').update({
+      site_name:payload.site_name,tagline:payload.tagline,editorial_email:payload.editorial_email,
+      site_description:payload.site_description,ai_daily_target:payload.ai_daily_target,
+      ai_daily_max:payload.ai_daily_max,appearance_settings:payload.appearance_settings,
+      settings_history:nextHistory
+    }).eq('id',1);
+    if(saveButton)saveButton.disabled=false;
+    if(error){setMessage(msg,error.message,'error');return false;}
+
+    settingsRecord={...payload,id:1};settingsHistory=nextHistory;
+    state.aiDailyTarget=payload.ai_daily_target;state.aiDailyMax=payload.ai_daily_max;
+    updateAiQuotaUi();
+    const quotaLabel=$('#aiQuotaLabel');if(quotaLabel)quotaLabel.textContent=` / ${payload.ai_daily_max} batas harian`;
+    const policy=$('.ai-policy-banner');
+    if(policy)policy.textContent=`Aturan produksi: target ${payload.ai_daily_target} artikel AI/hari, batas maksimal ${payload.ai_daily_max} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+    const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
+    if(overviewQuota)overviewQuota.textContent=`Target ${payload.ai_daily_target} · batas maksimal ${payload.ai_daily_max}`;
+    fillSettingsForm(settingsRecord);renderSettingsHistory();
+    setMessage(msg,'Semua pengaturan berhasil disimpan. Tampilan publik akan mengikuti konfigurasi baru saat halaman dimuat ulang.','success');
+    await audit('site_settings_updated','site_settings','1',{site_name:payload.site_name,ai_daily_target:payload.ai_daily_target,ai_daily_max:payload.ai_daily_max});
+    return true;
+  }
+
+  async function loadSettings(){
+    const {data,error}=await RO.client.from('site_settings').select('*').eq('id',1).single();
+    if(error){reportError(error);setMessage($('#settingsMessage'),`Pengaturan tidak dapat dimuat: ${error.message}`,'error');return;}
+    settingsRecord=data;settingsHistory=Array.isArray(data.settings_history)?data.settings_history:[];
+    fillSettingsForm(snapshotFromRecord(data));renderSettingsHistory();
     state.aiDailyTarget=Math.max(1,Math.min(100,Number(data.ai_daily_target)||1));
     state.aiDailyMax=Math.max(state.aiDailyTarget,Math.min(100,Number(data.ai_daily_max)||5));
-    const quotaLabel=$('#aiQuotaLabel');
-    if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
+    const quotaLabel=$('#aiQuotaLabel');if(quotaLabel)quotaLabel.textContent=` / ${state.aiDailyMax} batas harian`;
     const policy=$('.ai-policy-banner');
-    if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
+    if(policy)policy.textContent=`Aturan produksi: target ${state.aiDailyTarget} artikel AI/hari, batas maksimal ${state.aiDailyMax} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
     const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
     if(overviewQuota)overviewQuota.textContent=`Target ${state.aiDailyTarget} · batas maksimal ${state.aiDailyMax}`;
   }
 
   $('#settingsForm').addEventListener('submit',async e=>{
-    e.preventDefault();
-
-    const f=new FormData(e.currentTarget);
-    const target=Number(f.get('ai_daily_target'));
-    const max=Number(f.get('ai_daily_max'));
-    const msg=$('#settingsMessage');
-
-    if(!Number.isInteger(target)||!Number.isInteger(max)||
-      target<1||max<1||target>100||max>100||target>max){
-      setMessage(msg,'Target dan batas maksimal harus berupa bilangan bulat 1–100. Target tidak boleh melebihi batas maksimal.','error');
-      return;
+    e.preventDefault();await saveSettingsSnapshot();
+  });
+  $('#reloadSettingsButton').addEventListener('click',loadSettings);
+  $('#settingsHistoryList').addEventListener('click',async e=>{
+    const restore=e.target.closest('[data-restore-settings]');
+    const remove=e.target.closest('[data-delete-settings-history]');
+    if(restore){
+      const index=Number(restore.dataset.restoreSettings),entry=settingsHistory[index];
+      if(!entry?.snapshot)return;
+      if(!confirm('Pulihkan pengaturan ke versi ini? Pengaturan saat ini akan disimpan sebagai riwayat baru.'))return;
+      fillSettingsForm(entry.snapshot);
+      await saveSettingsSnapshot(entry.snapshot,`Sebelum pemulihan versi ${index+1}`);
+    }else if(remove){
+      const index=Number(remove.dataset.deleteSettingsHistory);
+      if(!Number.isInteger(index)||!settingsHistory[index])return;
+      if(!confirm('Hapus catatan riwayat ini secara permanen? Pengaturan aktif tidak berubah.'))return;
+      try{const next=[...settingsHistory];next.splice(index,1);await persistSettingsHistory(next,'settings_history_entry_deleted');alertMsg('Catatan riwayat berhasil dihapus.');}
+      catch(error){reportError(error);}
     }
-
-    const payload={
-      site_name:f.get('site_name'),
-      tagline:f.get('tagline'),
-      editorial_email:f.get('editorial_email'),
-      site_description:f.get('site_description'),
-      ai_daily_target:target,
-      ai_daily_max:max
-    };
-
-    const {error}=await RO.client.from('site_settings')
-      .update(payload).eq('id',1);
-
-    if(error){
-      setMessage(msg,error.message,'error');
-    }else{
-      state.aiDailyTarget=target;
-      state.aiDailyMax=max;
-      updateAiQuotaUi();
-      const quotaLabel=$('#aiQuotaLabel');
-      if(quotaLabel)quotaLabel.textContent=` / ${max} batas harian`;
-      const policy=$('.ai-policy-banner');
-      if(policy)policy.innerHTML=`<b>Aturan produksi:</b> target ${target} artikel AI/hari, batas maksimal ${max} artikel AI/hari. Semua hasil masuk antrean review dan tidak dapat terbit otomatis.`;
-      const overviewQuota=$('#statAiToday')?.parentElement?.querySelector('small');
-      if(overviewQuota)overviewQuota.textContent=`Target ${target} · batas maksimal ${max}`;
-      setMessage(msg,'Pengaturan berhasil disimpan.','success');
-      await audit('site_settings_updated','site_settings','1',payload);
-    }
+  });
+  $('#clearSettingsHistoryButton').addEventListener('click',async()=>{
+    if(!settingsHistory.length){alertMsg('Tidak ada riwayat untuk dihapus.');return;}
+    if(!confirm(`Hapus seluruh ${settingsHistory.length} catatan riwayat pengaturan? Pengaturan aktif tidak berubah.`))return;
+    try{await persistSettingsHistory([],'settings_history_cleared');alertMsg('Seluruh riwayat pengaturan berhasil dihapus.');}
+    catch(error){reportError(error);}
   });
 
   // =========================================================
