@@ -203,36 +203,13 @@
   .settings-preview-top{align-items:flex-start;flex-direction:column;gap:4px}
 }
 
-/* Retensi log aktivitas — hanya mengelola tabel audit_logs */
-.audit-retention-panel{padding:20px;margin-bottom:14px}
-.audit-retention-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:14px}
-.audit-retention-heading h3,.audit-list-heading h3{margin:4px 0;color:#173b5d;font-size:16px}
-.audit-retention-heading p,.audit-list-heading p{margin:5px 0 0;color:#8190a0;font-size:10px;line-height:1.55}
-.audit-retention-heading code{font-size:10px;color:#234c70}
-.audit-retention-badge{flex:none;padding:7px 10px;border-radius:20px;background:#edf7f1;color:#28734c;font-size:9px;font-weight:800}
-.audit-protection-note{display:grid;gap:4px;padding:12px 14px;margin:0 0 15px;border:1px solid #dcebe3;border-left:3px solid #34855f;border-radius:8px;background:#f5fbf7;color:#436650;font-size:10px;line-height:1.55}
-.audit-protection-note strong{color:#245b3d;font-size:11px}
-.audit-retention-form{display:grid;gap:12px}
-.audit-retention-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.audit-retention-grid label{display:grid;gap:6px;color:#40576b;font-size:11px;font-weight:700}
-.audit-retention-grid select{width:100%;min-height:39px;padding:9px 10px;border:1px solid #dce4eb;border-radius:7px;background:#fff;color:#263b4f;font:inherit}
-.audit-retention-grid small{color:#8291a0;font-size:9px;font-weight:400;line-height:1.45}
-.audit-retention-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.audit-retention-footnote{margin:11px 0 0;color:#8492a0;font-size:9px;line-height:1.5}
-.audit-list-panel{padding:18px;margin-bottom:18px}
-.audit-list-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
-.audit-filters{margin-bottom:12px}
-.audit-filters input{flex:2 1 250px}
-.audit-filters select{flex:1 1 190px}
-@media(max-width:720px){
-  .audit-retention-panel,.audit-list-panel{padding:14px}
-  .audit-retention-heading{flex-direction:column}
-  .audit-retention-badge{align-self:flex-start}
-  .audit-retention-grid{grid-template-columns:1fr}
-  .audit-retention-actions{align-items:stretch;flex-direction:column}
-  .audit-retention-actions .button{width:100%}
-  .audit-list-heading{align-items:flex-start;flex-direction:column}
-}
-.audit-object-id{display:block;max-width:190px;margin-top:3px;color:#8b98a5;font-size:9px;overflow-wrap:anywhere}
-.audit-detail summary{color:#315b80;font-size:10px;font-weight:700;cursor:pointer}
-.audit-detail pre{max-width:360px;max-height:220px;overflow:auto;margin:7px 0 0;padding:9px;border-radius:6px;background:#f5f7f9;color:#405366;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Deteksi lokasi AI pada editor artikel */
+.article-location-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end;margin:0 0 4px}
+.article-location-tools label{min-width:0}
+.article-location-tools .button{margin-bottom:13px;white-space:nowrap}
+.article-location-message{margin:-2px 0 14px;line-height:1.5}
+.article-location-message.success{color:#21734d}
+.article-location-message.error{color:#ad3c35}
+.article-location-message.pending{color:#8a5b19}
+@media(max-width:520px){.article-location-tools{grid-template-columns:1fr}.article-location-tools .button{width:100%;margin:0 0 8px}}
