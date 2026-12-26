@@ -249,3 +249,73 @@
     font-size: 8px;
   }
 }
+
+
+
+/* =========================================================
+   RUANG OPINI — HERO RESPONSIF
+   Gambar hero 16:9 ditampilkan utuh pada layar tablet/HP.
+   Panel teks dipindahkan ke bawah agar tidak memotong banner.
+   ========================================================= */
+@media (max-width: 760px) {
+  .hero-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding-top: 20px;
+  }
+
+  .hero-lead {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .hero-photo {
+    position: relative;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    background: #eaf1f7;
+  }
+
+  .hero-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: center;
+  }
+
+  .hero-copy {
+    width: 100%;
+    padding: 24px 22px;
+  }
+
+  .hero-copy h1 {
+    font-size: clamp(27px, 6vw, 34px);
+  }
+
+  .hero-copy p {
+    font-size: 13px;
+    line-height: 1.6;
+  }
+
+  .hero-aside {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-copy {
+    padding: 21px 18px;
+  }
+
+  .hero-copy h1 {
+    font-size: 28px;
+  }
+}
